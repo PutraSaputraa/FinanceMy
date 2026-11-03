@@ -18,7 +18,7 @@ await page.screenshot({ path: 'artifacts/financemy-dashboard.png', fullPage: tru
 await page.getByRole('link', { name: 'Transaksi', exact: true }).click()
 await page.getByRole('button', { name: 'Tambah transaksi' }).click()
 await page.getByPlaceholder('Contoh: Makan siang').fill('Sarapan QA')
-await page.getByRole('spinbutton', { name: 'Nominal (Rp)' }).fill('35000')
+await page.getByRole('textbox', { name: 'Nominal (Rp)' }).fill('35000')
 await page.getByRole('button', { name: 'Simpan transaksi' }).click()
 await page.getByText('Transaksi berhasil ditambahkan').waitFor()
 await page.getByText('Sarapan QA').waitFor()

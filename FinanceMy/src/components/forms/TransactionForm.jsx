@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { format } from 'date-fns'
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight } from 'lucide-react'
 import { useFinance } from '../../context/FinanceContext'
 import { budgetIdForTransaction, budgetsForDate } from '../../utils/budgets'
 import { categoryNames } from '../../utils/taxonomy'
+import AmountInput from './AmountInput'
 import '../../pages/settings/category-settings.css'
 
 export default function TransactionForm({ onDone, transaction }) {
@@ -21,7 +22,7 @@ export default function TransactionForm({ onDone, transaction }) {
   const availableAccounts = accounts.filter((account) => account.isActive !== false || account.id === sourceId || account.id === destinationId)
   const initialDate = transaction?.date || format(new Date(), 'yyyy-MM-dd')
   const initialBudgets = budgetsForDate(budgetRecords, new Date(`${initialDate}T12:00`))
-  const { register, handleSubmit, setValue, watch, formState: { errors, isSubmitting } } = useForm({
+  const { register, handleSubmit, setValue, watch, control, formState: { errors, isSubmitting } } = useForm({
     defaultValues: {
       title: transaction?.title || '',
       amount: transaction?.amount || '',
@@ -78,17 +79,17 @@ export default function TransactionForm({ onDone, transaction }) {
   return <form className="finance-form" onSubmit={handleSubmit(submit)}>
     <div className="type-tabs"><button type="button" className={type === 'expense' ? 'active expense' : ''} onClick={() => changeType('expense')}><ArrowUpRight/>Pengeluaran</button><button type="button" className={type === 'income' ? 'active income' : ''} onClick={() => changeType('income')}><ArrowDownLeft/>Pemasukan</button><button type="button" className={type === 'transfer' ? 'active transfer' : ''} onClick={() => changeType('transfer')}><ArrowLeftRight/>Transfer</button>{transaction?.type === 'refund' && <button type="button" className={type === 'refund' ? 'active income' : ''} onClick={() => changeType('refund')}><ArrowDownLeft/>Refund</button>}</div>
     {type !== 'transfer' && <label className="full">Nama {type === 'income' ? 'pemasukan' : type === 'refund' ? 'refund' : 'pengeluaran'}<input autoFocus placeholder={type === 'income' ? 'Contoh: Gaji bulanan' : 'Contoh: Makan siang'} {...register('title', { validate: (value) => type === 'transfer' || Boolean(value?.trim()) || 'Nama transaksi wajib diisi.' })}/>{errors.title && <small className="field-error">{errors.title.message}</small>}</label>}
-    <label className={type === 'transfer' ? 'full' : ''}>Nominal (Rp)<input type="number" min="1" placeholder="0" {...register('amount', { required: 'Nominal wajib diisi.', min: { value: 1, message: 'Nominal harus lebih dari nol.' } })}/>{errors.amount && <small className="field-error">{errors.amount.message}</small>}</label>
+    <label className={type === 'transfer' ? 'full' : ''}>Nominal (Rp)<Controller name="amount" control={control} rules={{ required: 'Nominal wajib diisi.', validate: (value) => Number(value) > 0 || 'Nominal harus lebih dari nol.' }} render={({ field }) => <AmountInput {...field} placeholder="0"/>}/>{errors.amount && <small className="field-error">{errors.amount.message}</small>}</label>
     <div className="form-grid">
       <label>{type === 'income' || type === 'refund' ? 'Akun tujuan' : 'Akun pembayaran'}<select {...register('accountId', { required: 'Pilih akun.' })}>{availableAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}{account.isActive === false ? ' (nonaktif)' : ''}</option>)}</select>{errors.accountId && <small className="field-error">{errors.accountId.message}</small>}</label>
       {type === 'transfer' && <label>Akun tujuan<select {...register('destinationAccountId', { validate: (value) => Boolean(value) && value !== source || 'Pilih akun tujuan yang berbeda.' })}><option value="">Pilih akun</option>{availableAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}{account.isActive === false ? ' (nonaktif)' : ''}</option>)}</select>{errors.destinationAccountId && <small className="field-error">{errors.destinationAccountId.message}</small>}</label>}
       {type !== 'transfer' && <label>Kategori<select {...register('category', { required: 'Pilih kategori.' })}>{categoryOptions.map((item) => <option key={item}>{item}</option>)}</select>{errors.category && <small className="field-error">{errors.category.message}</small>}</label>}
       {(type === 'expense' || type === 'refund') && availableBudgets.length > 0 && <label>Budget (opsional)<select {...register('budgetId')}><option value="">Tanpa budget</option>{availableBudgets.map((budget) => <option key={budget.id} value={budget.id}>{budget.name}</option>)}</select></label>}
-      <label>Tanggal<input type="date" {...register('date', { required: 'Tanggal wajib diisi.' })}/>{errors.date && <small className="field-error">{errors.date.message}</small>}</label><label>Waktu<input type="time" {...register('time', { required: 'Waktu wajib diisi.' })}/>{errors.time && <small className="field-error">{errors.time.message}</small>}</label>
-      {type === 'expense' && <label>Label<select {...register('needType')}><option value="wajib">Wajib</option><option value="kebutuhan">Kebutuhan</option><option value="keinginan">Keinginan</option><option value="tidak-terduga">Tidak terduga</option></select></label>}
-      {type === 'transfer' && <label>Biaya admin<input type="number" min="0" {...register('adminFee', { min: { value: 0, message: 'Biaya admin tidak valid.' } })}/>{errors.adminFee && <small className="field-error">{errors.adminFee.message}</small>}</label>}
+      <div className="form-grid form-date-time full"><label>Tanggal<input type="date" {...register('date', { required: 'Tanggal wajib diisi.' })}/>{errors.date && <small className="field-error">{errors.date.message}</small>}</label><label>Waktu<input type="time" {...register('time', { required: 'Waktu wajib diisi.' })}/>{errors.time && <small className="field-error">{errors.time.message}</small>}</label></div>
+      {type === 'expense' && <fieldset className="need-type-field full"><legend>Label</legend><Controller name="needType" control={control} render={({ field }) => <div className="need-type-chips">{[['wajib','Wajib'],['kebutuhan','Kebutuhan'],['keinginan','Keinginan'],['tidak-terduga','Tidak terduga']].map(([value, label]) => <button key={value} type="button" aria-pressed={field.value === value} className={`need-chip ${field.value === value ? 'active' : ''}`} onClick={() => field.onChange(value)}>{label}</button>)}</div>}/></fieldset>}
+      {type === 'transfer' && <label>Biaya admin (Rp)<Controller name="adminFee" control={control} rules={{ validate: (value) => Number(value) >= 0 || 'Biaya admin tidak valid.' }} render={({ field }) => <AmountInput {...field}/>}/>{errors.adminFee && <small className="field-error">{errors.adminFee.message}</small>}</label>}
       <label className="full">Catatan<textarea rows="3" placeholder="Opsional" {...register('note')}/></label>
-      <fieldset className="transaction-tags full"><legend>Tag (opsional)</legend><div>{availableTags.map((tag) => <label key={tag}><input type="checkbox" checked={selectedTags.includes(tag)} onChange={(event) => setSelectedTags((current) => event.target.checked ? [...current, tag] : current.filter((item) => item !== tag))}/>{tag}</label>)}</div><small>{availableTags.length ? 'Pilih beberapa tag untuk mengelompokkan transaksi.' : 'Tambahkan tag melalui Pengaturan → Kategori & tag.'}</small></fieldset>
+      <fieldset className="transaction-tags full"><legend>Tag (opsional)</legend><div className="tag-chips">{availableTags.map((tag) => <button key={tag} type="button" aria-pressed={selectedTags.includes(tag)} className={`tag-chip ${selectedTags.includes(tag) ? 'active' : ''}`} onClick={() => setSelectedTags((current) => current.includes(tag) ? current.filter((item) => item !== tag) : [...current, tag])}>{tag}</button>)}</div><small>{availableTags.length ? 'Ketuk untuk memilih tag.' : 'Tambahkan tag melalui Pengaturan → Kategori & tag.'}</small></fieldset>
     </div>
     {submitError && <p className="form-feedback error" role="alert">{submitError}</p>}
     <div className="form-actions"><button type="button" className="secondary-btn" onClick={onDone} disabled={isSubmitting}>Batal</button><button className="primary-btn" disabled={isSubmitting}>{isSubmitting ? 'Menyimpan...' : transaction ? 'Simpan perubahan' : 'Simpan transaksi'}</button></div>

@@ -33,6 +33,8 @@
   .app-shell .form-actions { gap: 10px; }
   .app-shell .form-actions > button { flex: 1; }
   .app-shell .type-tabs button { min-height: 44px; font-size: 12px; padding: 10px 6px; }
+  .app-shell .need-chip, .app-shell .tag-chip { padding: 10px 14px; font-size: 12px; min-height: 44px; }
+  .app-shell .need-type-field legend, .app-shell .transaction-tags legend { font-size: 13px; margin-bottom: 8px; }
   .app-shell .confirm-account-action > p { font-size: 13px; }
   .app-shell .account-type-options button { font-size: 12px; }
 }
@@ -106,14 +108,16 @@
   .app-shell .history-day .transaction-actions button { width: 40px; height: 40px; border: 1px solid var(--line); background: var(--surface-2); }
   .app-shell .history-footnote { font-size: 11px; }
 
-  .app-shell .metric-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .app-shell .metric-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; min-height: 84px; padding: 16px; animation: none; }
+  .app-shell .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .app-shell .metric-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; padding: 14px; animation: none; }
   .app-shell .metric-card::after { display: none; }
-  .app-shell .metric-card .metric-top { display: block; grid-column: 1; grid-row: 1; }
-  .app-shell .metric-card .metric-top > span { font-size: 12px; line-height: 1.5; }
-  .app-shell .metric-card .metric-top i { display: none; }
-  .app-shell .metric-card > strong { grid-column: 2; grid-row: 1 / 3; align-self: center; margin: 0; font-size: 20px; white-space: nowrap; }
-  .app-shell .metric-card p { grid-column: 1; grid-row: 2; font-size: 11px; line-height: 1.5; }
+  .app-shell .metric-card .metric-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .app-shell .metric-card .metric-top > span { font-size: 11px; line-height: 1.4; }
+  .app-shell .metric-card .metric-top i { width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0; }
+  .app-shell .metric-card .metric-top i svg { width: 15px; height: 15px; }
+  .app-shell .metric-card > strong { margin: 2px 0; font-size: clamp(14px, 4vw, 18px); letter-spacing: -.3px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  .app-shell .metric-card p { margin-top: auto; font-size: 11px; line-height: 1.4; flex-wrap: wrap; }
+  .app-shell .metric-card p svg { height: 14px; }
   .app-shell .account-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .app-shell .account-card { min-width: 0; padding: 12px; grid-template-columns: 31px minmax(0, 1fr); gap: 8px; }
   .app-shell .account-card > button { position: absolute; top: 10px; right: 8px; }
@@ -288,7 +292,7 @@
 @media (max-width: 360px) {
   .app-shell .page-content { padding-inline: 12px; }
   .app-shell .account-grid, .app-shell .report-stat-grid { grid-template-columns: minmax(0, 1fr); }
-  .app-shell .metric-card > strong { font-size: 18px; }
+  .app-shell .metric-card { padding: 12px; }
   .app-shell .account-detail-stats { grid-template-columns: minmax(0, 1fr); }
   .app-shell .account-detail-stats span { display: flex; justify-content: space-between; gap: 10px; }
   .app-shell .account-detail-stats span + span { border-left: 0; padding: 10px 0 0; border-top: 1px solid var(--line); }
