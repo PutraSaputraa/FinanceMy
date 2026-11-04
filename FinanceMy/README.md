@@ -82,6 +82,21 @@ node scripts/history-reports-ui-qa.mjs
 
 Uji UI memerlukan Vite pada `http://127.0.0.1:5173`; `QA_URL` dan `CHROME_PATH` dapat digunakan untuk mengganti alamat dan executable Chrome.
 
+### Analisis AI bulanan di web
+
+Analisis di **Laporan > Ringkasan bulanan Myoui** memanggil Kenari langsung melalui Netlify Function `monthly-analysis`. Fitur ini membutuhkan Firebase Admin dan `KENARI_API_KEY` pada environment Netlify untuk Functions, tetapi tidak membutuhkan VM, konektor, atau koneksi WhatsApp. `KENARI_MODEL` dapat berisi id model atau rute Kenari (misalnya `FinanceMy`); default adalah `agnes-2-5-flash:free`, dengan `kenari-free` sebagai cadangan. `KENARI_FALLBACK_MODEL` dapat mengganti cadangan tersebut. Deploy ulang frontend dan Functions setelah mengubah kode atau environment.
+
+Model cadangan dicoba jika model/rute tidak tersedia, layanan sibuk, koneksi terputus, timeout, atau jawaban kosong/terpotong. Kedua percobaan berbagi tenggat 25 detik; model pertama menyisakan waktu untuk cadangan. Analisis meminta penalaran dinonaktifkan agar batas 1.400 token digunakan untuk jawaban. Perilaku penalaran dan daftar model mengikuti [dokumentasi Kenari](https://kenari.id/docs/reasoning) dan [katalog publik](https://kenari.id/v1/models).
+
+Maksimal 5 analisis berhasil per pengguna per hari WIB, dengan jeda 60 detik antarpercobaan. Hasil tersimpan digunakan kembali tanpa memakai kuota. Percobaan gagal melepaskan kunci proses dan mengembalikan kuota; jeda tetap berlaku. Respons kegagalan dan pembatasan menyertakan `retryAt` serta `Retry-After`, sehingga tombol coba lagi menampilkan hitung mundur. Detail status/kode kegagalan Kenari tersedia di log function tanpa menyimpan isi laporan atau kredensial.
+
+```bash
+node --test scripts/kenari.test.mjs scripts/monthly-analysis.test.mjs
+node scripts/monthly-analysis-ui-qa.mjs
+```
+
+Uji UI memerlukan Vite di `http://localhost:5173` dan Chrome lokal. Panggilan AI dan autentikasi dimock sehingga tidak memakai kuota Kenari atau mengubah data produksi.
+
 ## Tampilan mobile
 
 Halaman login memakai latar gradasi hijau sepanjang halaman dengan pola tipis, logo dan ilustrasi FinanceMy, serta kartu formulir melayang di HP dan tablet. Input memakai ukuran teks 16 px untuk menghindari zoom otomatis pada browser mobile. Halaman login dan pemulihan password mendukung mode terang/gelap serta viewport pendek ketika keyboard terbuka.

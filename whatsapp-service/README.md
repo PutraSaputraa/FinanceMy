@@ -46,7 +46,7 @@ WA_CONNECTOR_KEY=<kunci-acak-yang-sama-dengan-Netlify>
 
 Atur `WA_CONNECTOR_KEY` yang sama pada environment Netlify untuk **Functions**, bukan di `netlify.toml` atau kode frontend. Setelah mengubah environment, deploy ulang fungsi Netlify dan restart layanan VPS. Jangan bagikan nilai kunci di chat atau commit ke Git.
 
-Simpan `KENARI_API_KEY` sebagai secret pada environment Netlify konteks Production. Model bawaan untuk tahap awal adalah `step-3-7-flash:free`; model lain dapat dipilih lewat `KENARI_MODEL`. Setelah secret tersimpan, deploy ulang fungsi. Pesan keuangan dibalas sebagai draf di chat dan juga terlihat di **Pengaturan > WhatsApp**. Pengguna dapat membalas `REVISI akun BCA`, `REVISI nominal 30000`, `SUBMIT`, atau `BATAL`. Hanya satu draf aktif per akun di chat; draf lain tetap bisa ditinjau di web. `SUBMIT` hanya diterima bila nama, nominal, tanggal, dan akun sumber dana jelas. Saldo baru berubah setelah `SUBMIT` atau pengguna menekan **Catat transaksi** di web.
+Simpan `KENARI_API_KEY` sebagai secret pada environment Netlify konteks Production. Model bawaan adalah `agnes-2-5-flash:free`, dengan cadangan `kenari-free`; model atau rute lain dapat dipilih lewat `KENARI_MODEL` dan `KENARI_FALLBACK_MODEL`. Setelah secret tersimpan, deploy ulang fungsi. Pesan keuangan dibalas sebagai draf di chat dan juga terlihat di **Pengaturan > WhatsApp**. Pengguna dapat membalas `REVISI akun BCA`, `REVISI nominal 30000`, `SUBMIT`, atau `BATAL`. Hanya satu draf aktif per akun di chat; draf lain tetap bisa ditinjau di web. `SUBMIT` hanya diterima bila nama, nominal, tanggal, dan akun sumber dana jelas. Saldo baru berubah setelah `SUBMIT` atau pengguna menekan **Catat transaksi** di web.
 
 ## Pengingat dan ringkasan bulanan
 

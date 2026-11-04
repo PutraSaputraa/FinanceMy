@@ -9,6 +9,8 @@ let requests = []
 let result = { status: 'missing' }
 let delay = false
 let fail = false
+let failStatus = 502
+let retryAfter = null
 let release
 const answer = { status: 'ready', text: 'Kondisi bulan ini\nArus kas bulan ini positif.\n\nPola pengeluaran\nMakan merupakan kategori terbesar.\n\nLangkah berikutnya\nTinjau pengeluaran rutin dan tetapkan batas belanja.', generatedAt: '2026-10-03T03:00:00Z' }
 
@@ -21,21 +23,28 @@ try {
   await page.getByText('Mode demo tidak memanggil AI.', { exact: false }).waitFor()
   assert.equal(await page.getByRole('button', { name: 'Analisis dengan AI', exact: true }).count(), 0)
 
-  // This isolated browser substitutes auth-bound service and demo gate only for mocked authenticated UI states.
+  // Substitute authentication only; exercise the real service's HTTP and retry handling.
   await page.route('**/src/pages/reports/MonthlyAnalysis.jsx*', async (route) => {
     const response = await route.fetch()
     const body = await response.text()
     assert.ok(body.includes('Boolean(user?.isDemo)'))
     await route.fulfill({ response, body: body.replace('Boolean(user?.isDemo)', 'false') })
   })
-  await page.route('**/src/services/monthlyAnalysisService.js*', (route) => route.fulfill({ contentType: 'text/javascript', body: `export async function requestMonthlyAnalysis(period, { generate = false, signal } = {}) {
-    const response = await fetch('/.netlify/functions/monthly-analysis?period=' + period, { method: generate ? 'POST' : 'GET', signal });
-    const body = await response.json(); if (!response.ok) throw new Error(body.error); return body;
-  }` }))
+  await page.route('**/src/services/monthlyAnalysisService.js*', async (route) => {
+    const response = await route.fetch()
+    const body = await response.text()
+    const authenticatedBody = body.replace(/^import\s*\{\s*auth\s*\}\s*from\s*["'][^"']+["'];?\s*$/m, 'const auth = { currentUser: { getIdToken: async () => "mock-user-token" } };')
+    assert.notEqual(authenticatedBody, body)
+    await route.fulfill({ response, body: authenticatedBody })
+  })
   await page.route('**/.netlify/functions/monthly-analysis*', async (route) => {
-    requests.push({ method: route.request().method(), period: new URL(route.request().url()).searchParams.get('period') })
+    requests.push({ method: route.request().method(), period: route.request().method() === 'POST' ? route.request().postDataJSON().period : new URL(route.request().url()).searchParams.get('period') })
     if (route.request().method() === 'POST' && delay) await new Promise((resolve) => { release = resolve })
-    if (fail) return route.fulfill({ status: 502, json: { error: 'Kenari sedang tidak tersedia.' } })
+    if (fail) return route.fulfill({
+      status: failStatus,
+      headers: retryAfter ? { 'retry-after': retryAfter } : {},
+      json: { error: 'Kenari sedang tidak tersedia.', ...(failStatus === 502 ? { retryAt: new Date(Date.now() + 2000).toISOString() } : {}) },
+    })
     return route.fulfill({ json: route.request().method() === 'POST' ? answer : result })
   })
   await page.reload({ waitUntil: 'networkidle' })
@@ -73,6 +82,18 @@ try {
   fail = true
   await page.getByRole('button', { name: 'Perbarui analisis AI', exact: true }).click()
   await page.getByRole('alert').filter({ hasText: 'Kenari sedang tidak tersedia.' }).waitFor()
+  const retryButton = page.locator('.monthly-ai button.primary-btn')
+  assert.equal(await retryButton.isDisabled(), true)
+  assert.match(await retryButton.textContent(), /Coba lagi \(\d+ dtk\)/)
+  const attempts = requests.filter(item => item.method === 'POST').length
+  await page.waitForFunction(() => !document.querySelector('.monthly-ai button.primary-btn')?.disabled)
+  assert.equal(requests.filter(item => item.method === 'POST').length, attempts)
+  failStatus = 429
+  retryAfter = '2'
+  await retryButton.click()
+  await page.getByText('Coba lagi dalam 2 detik.', { exact: true }).waitFor()
+  assert.equal(await retryButton.isDisabled(), true)
+  await page.waitForFunction(() => !document.querySelector('.monthly-ai button.primary-btn')?.disabled)
   fail = false
   await page.getByRole('button', { name: 'Coba analisis lagi', exact: true }).click()
   await page.locator('.monthly-ai-result').waitFor()
@@ -104,7 +125,7 @@ try {
   await page.getByRole('button', { name: 'Lihat rincian bulanan', exact: true }).click()
   await page.getByRole('button', { name: 'Tutup rincian', exact: true }).waitFor()
   assert.deepEqual(errors, [])
-  console.log('PASS: demo guard, explicit generation, saved cache, stale data, privacy, errors/retry, loading, month-switch race, dark theme and 320/390/768/1440px layouts. All AI responses mocked; no paid calls or production writes.')
+  console.log('PASS: demo guard, explicit generation, saved cache, stale data, privacy, 502/429 retry countdown with real HTTP service, loading, month-switch race, dark theme and 320/390/768/1440px layouts. All AI responses mocked; no paid calls or production writes.')
 } finally {
   await browser.close()
 }

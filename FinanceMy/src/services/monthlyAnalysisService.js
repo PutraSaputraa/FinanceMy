@@ -11,7 +11,12 @@ export async function requestMonthlyAnalysis(period, { generate = false, signal 
   })
   const result = await response.json().catch(() => null)
   if (!response.ok || !result || !['empty', 'missing', 'stale', 'ready'].includes(result.status)) {
-    throw new Error(result?.error || 'Analisis AI belum dapat dimuat. Pastikan layanan Netlify sudah tersedia, lalu coba lagi.')
+    const error = new Error(result?.error || 'Analisis AI belum dapat dimuat. Pastikan layanan Netlify sudah tersedia, lalu coba lagi.')
+    const retryAfter = response.headers.get('retry-after')
+    const retryAt = Date.parse(result?.retryAt)
+    const retryAfterAt = retryAfter === null ? NaN : /^\d+$/.test(retryAfter) ? Date.now() + Number(retryAfter) * 1000 : Date.parse(retryAfter)
+    error.retryAt = Number.isFinite(retryAt) ? retryAt : retryAfterAt
+    throw error
   }
   return result
 }
