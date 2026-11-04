@@ -5,6 +5,7 @@ import { useFinance } from '../../context/FinanceContext'
 import { useTheme } from '../../context/ThemeContext'
 import { buildMonthlyReport, jakartaDateKey, monthOffset, rupiah } from '../../utils/assistantReports'
 import { monthBounds, transactionLink } from '../../utils/transactionHistory'
+import MonthlyAnalysis from './MonthlyAnalysis'
 import '../settings/assistant-settings.css'
 
 export default function MonthlyReport() {
@@ -27,7 +28,7 @@ export default function MonthlyReport() {
     }
   }
   return <section className="card monthly-report">
-    <div className="monthly-preview-heading"><span className="monthly-preview-icon"><MessageCircle size={21}/></span><div><h2>Ringkasan bulanan Myoui</h2><p>Pratinjau dan salin laporan bulan yang sudah selesai untuk WhatsApp.</p></div><button className="secondary-btn" aria-expanded={previewOpen} aria-controls="monthly-preview" onClick={() => setPreviewOpen(!previewOpen)}>{previewOpen ? 'Tutup pratinjau' : 'Buka pratinjau'}<ChevronDown size={15}/></button></div>
+    <div className="monthly-preview-heading"><span className="monthly-preview-icon"><MessageCircle size={21}/></span><div><h2>Ringkasan bulanan Myoui</h2><p>Ringkasan, rincian, dan analisis AI untuk bulan yang sudah selesai.</p></div><button className="secondary-btn" aria-expanded={previewOpen} aria-controls="monthly-preview" onClick={() => setPreviewOpen(!previewOpen)}>{previewOpen ? 'Tutup pratinjau' : 'Buka pratinjau'}<ChevronDown size={15}/></button></div>
     {previewOpen && <div id="monthly-preview">
     <div className="monthly-preview-controls"><label>Bulan laporan <input type="month" value={period} max={lastMonth} onChange={(event) => { if (/^\d{4}-(0[1-9]|1[0-2])$/.test(event.target.value) && event.target.value <= lastMonth) setPeriod(event.target.value) }}/></label><button className="secondary-btn" onClick={copy} disabled={hiddenAmounts}><Copy size={14}/>Salin teks laporan</button></div>
     <div className="monthly-report-body">
@@ -38,6 +39,7 @@ export default function MonthlyReport() {
         <p>Periode pesan ini dipilih terpisah dari grafik di atas. Atur pengiriman di WhatsApp melalui <Link to="/pengaturan">Pengaturan →</Link></p>
       </div>
     </div>
+    <MonthlyAnalysis period={period} hiddenAmounts={hiddenAmounts}/>
     </div>}
   </section>
 }
