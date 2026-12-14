@@ -1,4 +1,5 @@
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Banknote, Car, Coffee, House, Pencil, Scale, ShoppingBag, Trash2, Wifi } from 'lucide-react'
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Banknote, Car, Coffee, Coins, House, Pencil, Scale, ShoppingBag, Trash2, Wifi } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { formatCurrency, formatDate } from '../../utils/formatters'
 import { useTheme } from '../../context/ThemeContext'
 import { transactionDateKey, transactionTime } from '../../utils/transactionHistory'
@@ -9,7 +10,7 @@ export default function TransactionItem({ transaction, budgetName, onEdit, onDel
   const { hiddenAmounts } = useTheme()
   const dateKey = transactionDateKey(transaction)
   const time = transactionTime(transaction)
-  const Icon = transaction.type === 'adjustment' ? Scale : categoryIcons[transaction.category] || House
+  const Icon = transaction.goldHoldingId ? Coins : transaction.type === 'adjustment' ? Scale : categoryIcons[transaction.category] || House
   const prefix = transaction.type === 'adjustment'
     ? (transaction.adjustmentDelta >= 0 ? '+' : '−')
     : transaction.type === 'income' || transaction.type === 'refund' ? '+' : transaction.type === 'transfer' ? '' : '−'
@@ -22,8 +23,11 @@ export default function TransactionItem({ transaction, budgetName, onEdit, onDel
     {!grouped && <div className="transaction-date">{dateKey ? formatDate(`${dateKey}T12:00:00`, 'd MMM yyyy') : 'Tanpa tanggal'}</div>}
     <div className={`transaction-amount ${transaction.type}`}><strong>{hiddenAmounts ? '••••••' : `${prefix}${formatCurrency(transaction.amount)}`}</strong><span>{grouped && time ? `${time} WIB · ` : ''}<DirectionIcon/>{label}</span>{grouped && transaction.type === 'transfer' && Number(transaction.adminFee) > 0 && <small>Admin {hiddenAmounts ? '••••••' : formatCurrency(transaction.adminFee)}</small>}</div>
     {(onEdit || onDelete) && <div className="transaction-actions">
-      {onEdit && transaction.type !== 'adjustment' && <button type="button" onClick={() => onEdit(transaction)} aria-label={`Edit transaksi ${transaction.title}`} title="Edit transaksi"><Pencil size={15}/></button>}
-      {onDelete && <button type="button" className="delete" onClick={() => onDelete(transaction)} aria-label={`Hapus transaksi ${transaction.title}`} title="Hapus transaksi"><Trash2 size={15}/></button>}
+      {transaction.goldHoldingId ? <Link to={`/investasi/emas?edit=${encodeURIComponent(transaction.goldHoldingId)}`}
+        aria-label={`Kelola ${transaction.title}`} title="Kelola pembelian emas"><Pencil size={15} aria-hidden="true"/></Link> : <>
+        {onEdit && transaction.type !== 'adjustment' && <button type="button" onClick={() => onEdit(transaction)} aria-label={`Edit transaksi ${transaction.title}`} title="Edit transaksi"><Pencil size={15}/></button>}
+        {onDelete && <button type="button" className="delete" onClick={() => onDelete(transaction)} aria-label={`Hapus transaksi ${transaction.title}`} title="Hapus transaksi"><Trash2 size={15}/></button>}
+      </>}
     </div>}
   </div>
 }

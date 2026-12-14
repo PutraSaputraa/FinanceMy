@@ -1,4 +1,5 @@
 import { Controller, useForm, useWatch } from 'react-hook-form'
+import { Link } from 'react-router-dom'
 import AmountInput from './AmountInput'
 import {
   goldDateKey, isGoldDateKey, MAX_GOLD_AMOUNT, MAX_GOLD_QUANTITY, parseGoldWeight,
@@ -9,14 +10,17 @@ const validAmount = (value, min) => {
   return value === '' || (Number.isSafeInteger(amount) && amount >= min && amount <= MAX_GOLD_AMOUNT)
 }
 
-export default function GoldHoldingForm({ holding, onSave, onClose, busy, error }) {
+export default function GoldHoldingForm({ holding, accounts, onSave, onClose, busy, error }) {
   const today = goldDateKey()
+  const recordsPayment = !holding || Boolean(holding.purchaseAccountId)
+  const paymentAccounts = accounts.filter((account) => account.isActive !== false || account.id === holding?.purchaseAccountId)
   const { control, register, handleSubmit, formState: { errors } } = useForm({
     defaultValues: {
       weight: holding ? String(holding.weightMg / 1000).replace('.', ',') : '',
       quantity: holding?.quantity ?? 1,
       cost: String(holding?.cost ?? ''),
       purchaseDate: holding ? holding.purchaseDate ?? '' : today,
+      purchaseAccountId: holding?.purchaseAccountId ?? '',
       manualBuybackPerBar: String(holding?.manualBuybackPerBar ?? ''),
       manualBuybackDate: holding?.manualBuybackDate ?? today,
     },
@@ -29,6 +33,7 @@ export default function GoldHoldingForm({ holding, onSave, onClose, busy, error 
     quantity: Number(values.quantity),
     cost: values.cost === '' ? null : Number(values.cost),
     purchaseDate: values.purchaseDate || null,
+    ...(recordsPayment && { purchaseAccountId: values.purchaseAccountId }),
     manualBuybackPerBar: values.manualBuybackPerBar === '' ? null : Number(values.manualBuybackPerBar),
     manualBuybackDate: values.manualBuybackPerBar === '' ? null : values.manualBuybackDate,
   })
@@ -48,17 +53,33 @@ export default function GoldHoldingForm({ holding, onSave, onClose, busy, error 
           } })}/>
         {errors.quantity && <small className="field-error">{errors.quantity.message}</small>}
       </label>
-      <label>Total modal (Rp)
-        <Controller name="cost" control={control} rules={{ validate: (value) => validAmount(value, 0) || 'Total modal maksimal Rp1 triliun.' }}
-          render={({ field }) => <AmountInput {...field} placeholder="Opsional" aria-invalid={!!errors.cost}/>}/>
+      <label>Total harga beli (Rp)
+        <Controller name="cost" control={control} rules={{
+          required: recordsPayment ? 'Isi total harga beli.' : false,
+          validate: (value) => validAmount(value, recordsPayment ? 1 : 0)
+            || (recordsPayment ? 'Isi total harga beli antara Rp1 dan Rp1 triliun.' : 'Total harga beli maksimal Rp1 triliun.'),
+        }} render={({ field }) => <AmountInput {...field} placeholder={recordsPayment ? '0' : 'Opsional'} aria-invalid={!!errors.cost}/>}/>
         <small className={errors.cost ? 'field-error' : 'gold-field-note'}>{errors.cost?.message || 'Jumlah yang kamu bayar untuk semua keping ini.'}</small>
       </label>
       <label>Tanggal beli
         <input type="date" max={today} aria-invalid={!!errors.purchaseDate}
-          {...register('purchaseDate', { validate: (value) => value === '' || validDate(value) })}/>
+          {...register('purchaseDate', { validate: (value) => (!recordsPayment && value === '') || validDate(value) })}/>
         {errors.purchaseDate && <small className="field-error">{errors.purchaseDate.message}</small>}
       </label>
     </div>
+    {recordsPayment && <div className="gold-payment-fields">
+      <label>Akun pembayaran
+        <select aria-invalid={!!errors.purchaseAccountId}
+          {...register('purchaseAccountId', { validate: (id) => paymentAccounts.some((account) => account.id === id) || 'Pilih akun pembayaran.' })}>
+          <option value="" disabled>Pilih akun pembayaran</option>
+          {paymentAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}{account.isActive === false ? ' (nonaktif)' : ''}</option>)}
+        </select>
+        {errors.purchaseAccountId && <small className="field-error">{errors.purchaseAccountId.message}</small>}
+      </label>
+      <p className="gold-field-note">{paymentAccounts.length === 0
+        ? <><Link to="/akun">Tambah akun</Link> untuk mencatat pembayaran.</>
+        : holding ? 'Perubahan harga beli atau akun akan menyesuaikan saldo pembayaran.' : 'Harga beli akan mengurangi saldo akun dan masuk ke riwayat transaksi.'}</p>
+    </div>}
     <div className="gold-manual-fields">
       <div className="form-grid">
         <label>Buyback manual per keping (Rp)
@@ -78,7 +99,7 @@ export default function GoldHoldingForm({ holding, onSave, onClose, busy, error 
     {error && <p className="form-feedback error" role="alert">{error}</p>}
     <div className="form-actions">
       <button type="button" className="secondary-btn" disabled={busy} onClick={onClose}>Batal</button>
-      <button type="submit" className="primary-btn" disabled={busy}>{busy ? 'Menyimpan...' : 'Simpan emas'}</button>
+      <button type="submit" className="primary-btn" disabled={busy || (recordsPayment && paymentAccounts.length === 0)}>{busy ? 'Menyimpan...' : recordsPayment ? 'Simpan pembelian' : 'Simpan emas'}</button>
     </div>
   </form>
 }

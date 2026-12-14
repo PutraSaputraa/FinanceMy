@@ -42,6 +42,24 @@ export function isGoldBuybackQuote(quote) {
   return isGoldDateKey(quote?.date) && isGoldPrice(quote.buybackPerGram)
 }
 
+export function goldBuybackWeights(prices) {
+  const weights = new Set([1000])
+  for (const { buybackByWeightMg } of prices) {
+    for (const [key, price] of Object.entries(buybackByWeightMg ?? {})) {
+      const weight = Number(key)
+      if (Number.isInteger(weight) && weight > 0 && weight <= MAX_GOLD_WEIGHT_MG && isGoldPrice(price)) weights.add(weight)
+    }
+  }
+  return [...weights].sort((left, right) => left - right)
+}
+
+export function goldBuybackHistory(prices, weight) {
+  return prices.map((quote) => ({
+    date: quote.date,
+    value: weight === 1000 ? quote.buybackPerGram : quote.buybackByWeightMg?.[weight],
+  })).filter((point) => isGoldPrice(point.value))
+}
+
 export function mergeGoldPrices(savedPrices, feedQuotes, today) {
   const prices = new Map(savedPrices.filter((price) => isGoldBuybackQuote(price) && price.date <= today)
     .map((price) => [price.date, price]))

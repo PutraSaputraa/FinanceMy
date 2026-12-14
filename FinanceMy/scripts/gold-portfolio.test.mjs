@@ -3,7 +3,9 @@ import { test } from 'node:test'
 import { readGoldMarket, synchronizeGoldMarket } from '../netlify/functions/_lib/gold-market.mjs'
 import goldBuyback from '../netlify/functions/gold-buyback.mjs'
 import { config as syncConfig } from '../netlify/functions/gold-buyback-sync.mjs'
-import { goldDateKey, goldPortfolio, goldPortfolioHistory, mergeGoldPrices, parseGoldWeight } from '../src/utils/goldPortfolio.js'
+import { goldBuybackHistory, goldBuybackWeights, goldDateKey, goldPortfolio, goldPortfolioHistory, mergeGoldPrices, parseGoldWeight } from '../src/utils/goldPortfolio.js'
+import { goldPurchaseChanges } from '../src/utils/goldPurchase.js'
+import { transactionTime } from '../src/utils/transactionHistory.js'
 
 const quote = { date: '2026-12-14', buybackPerGram: 2_100_000 }
 const halfGram = { weightMg: 500, quantity: 2, cost: 2_300_000 }
@@ -81,6 +83,45 @@ test('uses the exact UBS bar price for the holding and keeps the manual override
   assert.equal(goldPortfolio([bar], board, quote.date).items[0].usesDenominationPrice, true)
   const override = { ...bar, manualBuybackPerBar: 6_510_000, manualBuybackDate: quote.date }
   assert.equal(goldPortfolio([override], board, quote.date).estimate, 13_020_000)
+})
+
+test('uses published prices for each weight in the UBS chart', () => {
+  const prices = [
+    { ...quote, date: '2026-12-12', buybackPerGram: 2_050_000 },
+    { ...quote, date: '2026-12-13', buybackByWeightMg: { 500: 1_052_000, 3000: 6_322_000 } },
+    { ...quote, buybackByWeightMg: { 3000: 6_524_000, 5000: 0 } },
+  ]
+  assert.deepEqual(goldBuybackWeights(prices), [500, 1000, 3000])
+  assert.deepEqual(goldBuybackHistory(prices, 3000), [
+    { date: '2026-12-13', value: 6_322_000 },
+    { date: '2026-12-14', value: 6_524_000 },
+  ])
+  assert.equal(goldBuybackHistory(prices, 1000).length, 3)
+})
+
+test('records the actual dated purchase and adjusts only the change in what each account paid', () => {
+  const cash = { id: 'cash', name: 'Tunai', currentBalance: 800_000 }
+  const bank = { id: 'bank', name: 'Bank', currentBalance: 2_000_000 }
+  const holding = { weightMg: 500, quantity: 1, cost: 650_000, purchaseDate: '2026-01-31', purchaseAccountId: cash.id }
+  const { purchase, changes } = goldPurchaseChanges('gold-1', null, holding, [cash, bank])
+  assert.equal(purchase.type, 'expense')
+  assert.equal(purchase.goldHoldingId, 'gold-1')
+  assert.equal(purchase.amount, holding.cost)
+  assert.equal(purchase.date, holding.purchaseDate)
+  assert.equal(goldDateKey(purchase.transactionDate), holding.purchaseDate)
+  assert.equal(transactionTime(purchase), '')
+  assert.equal(changes[0].balance, 150_000)
+
+  const afterPurchase = [{ ...cash, currentBalance: 150_000 }, bank]
+  const correction = goldPurchaseChanges('gold-1', purchase, { ...holding, cost: 700_000 }, afterPurchase)
+  assert.equal(correction.changes[0].delta, -50_000)
+  assert.deepEqual(goldPurchaseChanges('gold-1', purchase, holding, afterPurchase).changes, [])
+  const switchAccount = goldPurchaseChanges('gold-1', purchase, { ...holding, purchaseAccountId: bank.id }, afterPurchase)
+  assert.deepEqual(switchAccount.changes.map(({ accountId, balance }) => [accountId, balance]), [[cash.id, 800_000], [bank.id, 1_350_000]])
+  assert.equal(goldPurchaseChanges('gold-1', purchase, null, afterPurchase).changes[0].balance, 800_000)
+  assert.throws(() => goldPurchaseChanges('gold-1', purchase, { ...holding, cost: 900_000 }, afterPurchase), /Saldo akun tidak mencukupi/)
+  assert.throws(() => goldPurchaseChanges('gold-1', null, holding, [{ ...cash, isActive: false }]), /akun pembayaran yang aktif/)
+  assert.equal(goldPurchaseChanges('gold-1', null, holding, [{ ...cash, currentBalance: 0, allowNegative: true }]).changes[0].balance, -650_000)
 })
 
 function testMarketDb() {

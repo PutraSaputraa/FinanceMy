@@ -59,6 +59,7 @@ export function inDateRange(item, range) {
 }
 
 export function transactionTime(item) {
+  if (item.goldHoldingId) return ''
   if (/^([01]\d|2[0-3]):[0-5]\d/.test(item.time || '')) return item.time.slice(0, 5)
   const value = item.transactionDate || (typeof item.date === 'string' && item.date.includes('T') ? item.date : null)
   if (!value) return ''

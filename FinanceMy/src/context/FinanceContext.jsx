@@ -8,7 +8,8 @@ import { buildRecurringPayment, recurringCategory, recurringDateKey, recurringDu
 import { balanceChanges } from '../utils/transactionBalances'
 import { categoryNames, mergeCategories, taxonomyRecord } from '../utils/taxonomy'
 import { goldDateKey, shiftGoldDateKey } from '../utils/goldPortfolio'
-import { createTaxonomyRecord, deleteGoldHolding, deleteManualGoldPrice, saveManualGoldPrice, saveUserSettings, setTaxonomyActive, updateGoldHolding } from '../services/financeService'
+import { goldPurchaseChanges } from '../utils/goldPurchase'
+import { changeGoldHolding, createTaxonomyRecord, deleteManualGoldPrice, saveManualGoldPrice, saveUserSettings, setTaxonomyActive } from '../services/financeService'
 
 const FinanceContext = createContext(null)
 const collectionKeys = ['accounts', 'transactions', 'budgets', 'bills', 'recurringTransactions', 'goals', 'debts', 'receivables', 'installments', 'categories', 'tags', 'settings']
@@ -135,12 +136,16 @@ export function FinanceProvider({ children }) {
     })
     const unsubscribers = [
       subscribeCollection(userId, 'accounts', (data) => update('accounts', data), undefined, fail('accounts')),
-      subscribeCollection(userId, 'transactions', (data) => update('transactions', data.map((item) => ({
-        ...item,
-        date: item.transactionDate?.toDate ? format(item.transactionDate.toDate(), 'yyyy-MM-dd') : item.date || (item.createdAt?.toDate ? format(item.createdAt.toDate(), 'yyyy-MM-dd') : format(new Date(), 'yyyy-MM-dd')),
-        account: item.accountName || 'Akun',
-        category: item.categoryName || item.category || 'Lainnya',
-      }))), 'createdAt', fail('transactions')),
+      subscribeCollection(userId, 'transactions', (data) => update('transactions', data.map((item) => {
+        const timestamp = item.transactionDate?.toDate?.()
+        const date = timestamp && !item.goldHoldingId ? format(timestamp, 'yyyy-MM-dd') : item.date
+        return {
+          ...item,
+          date: date || format(item.createdAt?.toDate?.() ?? new Date(), 'yyyy-MM-dd'),
+          account: item.accountName || 'Akun',
+          category: item.categoryName || item.category || 'Lainnya',
+        }
+      })), 'createdAt', fail('transactions')),
       subscribeCollection(userId, 'budgets', (data) => update('budgets', data.map((item) => ({ ...item, color: item.color || '#087f5b' }))), undefined, fail('budgets')),
       subscribeCollection(userId, 'bills', (data) => update('bills', data.map((item) => ({
         ...item,
@@ -212,6 +217,7 @@ export function FinanceProvider({ children }) {
   const editTransaction = async (transactionId, values) => {
     const previous = activeData.transactions.find((item) => item.id === transactionId)
     if (!previous) throw new Error('Transaksi tidak ditemukan.')
+    if (previous.goldHoldingId) throw new Error('Kelola transaksi pembelian ini dari halaman Emas UBS.')
     if (previous.type === 'adjustment') throw new Error('Penyesuaian saldo hanya dapat dihapus.')
     const record = transactionValues(values, activeData.accounts, activeData.budgets)
     if (user && !user.isDemo) await updateTransaction(user.uid, transactionId, record)
@@ -230,6 +236,7 @@ export function FinanceProvider({ children }) {
   const removeTransaction = async (transactionId) => {
     const previous = activeData.transactions.find((item) => item.id === transactionId)
     if (!previous) throw new Error('Transaksi tidak ditemukan.')
+    if (previous.goldHoldingId) throw new Error('Kelola transaksi pembelian ini dari halaman Emas UBS.')
     if (user && !user.isDemo) await deleteTransaction(user.uid, transactionId)
     else {
       const changes = balanceChanges(previous, null)
@@ -415,32 +422,37 @@ export function FinanceProvider({ children }) {
     notify('Target keuangan berhasil dihapus')
   }
 
-  const saveGoldHolding = async (record, holdingId) => {
-    if (isDemo) {
-      const id = holdingId || crypto.randomUUID()
-      const createdAt = new Date()
-      setDemoData((current) => ({
-        ...current,
-        goldHoldings: holdingId
-          ? current.goldHoldings.map((item) => item.id === id ? { ...item, ...record } : item)
-          : [{ id, createdAt, ...record }, ...current.goldHoldings],
-      }))
-    } else if (holdingId) {
-      await updateGoldHolding(user.uid, holdingId, record)
-    } else {
-      await addUserRecord(user.uid, 'goldHoldings', record)
-    }
-    notify(holdingId ? 'Catatan emas diperbarui' : 'Emas berhasil dicatat')
+  const changeGoldRecord = async (holdingId, record, create = false) => {
+    if (!isDemo) return changeGoldHolding(user.uid, holdingId, record, create)
+
+    const previous = activeData.goldHoldings.find((item) => item.id === holdingId)
+    if (create && previous) return
+    if (!create && !previous) throw new Error('Catatan emas tidak ditemukan.')
+    const previousPurchase = activeData.transactions.find((item) => item.goldHoldingId === holdingId)
+    const { purchase, changes } = create || previous.purchaseAccountId
+      ? goldPurchaseChanges(holdingId, previousPurchase, record, activeData.accounts)
+      : { purchase: null, changes: [] }
+    const createdAt = new Date()
+
+    setDemoData((current) => {
+      if (create && current.goldHoldings.some((item) => item.id === holdingId)) return current
+      const goldHoldings = create
+        ? [{ id: holdingId, createdAt, ...record }, ...current.goldHoldings]
+        : current.goldHoldings.flatMap((item) => item.id !== holdingId ? [item] : record ? [{ ...item, ...record }] : [])
+      const transactions = create
+        ? [{ id: holdingId, createdAt, ...purchase }, ...current.transactions]
+        : current.transactions.flatMap((item) => item.goldHoldingId !== holdingId ? [item] : purchase ? [{ ...item, ...purchase }] : [])
+      return { ...current, goldHoldings, transactions, accounts: applyDemoBalanceChanges(current.accounts, changes) }
+    })
+  }
+
+  const saveGoldHolding = async (record, holdingId, create) => {
+    await changeGoldRecord(holdingId, record, create)
+    notify(create ? 'Pembelian emas berhasil dicatat' : 'Catatan emas diperbarui')
   }
 
   const removeGoldHolding = async (holdingId) => {
-    if (isDemo) {
-      setDemoData((current) => ({
-        ...current, goldHoldings: current.goldHoldings.filter((item) => item.id !== holdingId),
-      }))
-    } else {
-      await deleteGoldHolding(user.uid, holdingId)
-    }
+    await changeGoldRecord(holdingId, null)
     notify('Catatan emas dihapus')
   }
 

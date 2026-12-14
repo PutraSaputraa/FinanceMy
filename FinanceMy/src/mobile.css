@@ -105,7 +105,7 @@
   .app-shell .history-day .transaction-amount span { justify-content: flex-start; font-size: 11px; }
   .app-shell .history-day .transaction-amount small { font-size: 11px; }
   .app-shell .history-day .transaction-actions { grid-column: 2; grid-row: 3; gap: 6px; margin-top: 2px; }
-  .app-shell .history-day .transaction-actions button { width: 40px; height: 40px; border: 1px solid var(--line); background: var(--surface-2); }
+  .app-shell .history-day .transaction-actions :is(button, a) { width: 40px; height: 40px; border: 1px solid var(--line); background: var(--surface-2); }
   .app-shell .history-footnote { font-size: 11px; }
 
   .app-shell .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

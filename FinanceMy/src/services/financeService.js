@@ -1,6 +1,7 @@
 import { addDoc, collection, deleteDoc, deleteField, doc, getDoc, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, Timestamp, updateDoc } from 'firebase/firestore'
 import { db } from '../firebase/config'
 import { budgetMonthKey, budgetPeriodKey } from '../utils/budgets'
+import { goldPurchaseChanges } from '../utils/goldPurchase'
 import { buildRecurringPayment, recurringDueDate } from '../utils/recurring'
 import { balanceChanges, transactionEffects } from '../utils/transactionBalances'
 
@@ -133,14 +134,64 @@ export async function addUserRecord(userId, collectionName, values) {
   })
 }
 
-export function updateGoldHolding(userId, holdingId, values) {
-  return updateDoc(doc(db, 'users', userId, 'goldHoldings', holdingId), {
-    ...values, updatedAt: serverTimestamp(),
-  })
-}
+export async function changeGoldHolding(userId, holdingId, values, create = false) {
+  const holdingRef = doc(db, 'users', userId, 'goldHoldings', holdingId)
+  const purchaseRef = doc(db, 'users', userId, 'transactions', holdingId)
+  let preparedPayment = false
 
-export function deleteGoldHolding(userId, holdingId) {
-  return deleteDoc(doc(db, 'users', userId, 'goldHoldings', holdingId))
+  const commit = () => runTransaction(db, async (transaction) => {
+    preparedPayment = false
+    const holdingSnapshot = await transaction.get(holdingRef)
+    const previous = holdingSnapshot.data()
+    if (!create && !previous) {
+      if (!values) return
+      throw new Error('Catatan emas tidak ditemukan.')
+    }
+
+    if (create || previous.purchaseAccountId) {
+      const purchaseSnapshot = await transaction.get(purchaseRef)
+      const previousPurchase = purchaseSnapshot.data()
+      const paymentMatches = previousPurchase?.goldHoldingId === holdingId && previous
+        && previousPurchase.accountId === previous.purchaseAccountId && previousPurchase.amount === previous.cost
+        && previousPurchase.date === previous.purchaseDate && previousPurchase.type === 'expense'
+      if (create && previous) {
+        if (paymentMatches && Object.entries(values).every(([key, value]) => previous[key] === value)) return
+        throw new Error('Pembelian ini sudah tersimpan. Buka kembali catatannya untuk mengedit.')
+      }
+      if (create ? purchaseSnapshot.exists() : !paymentMatches) {
+        throw new Error('Transaksi pembelian emas tidak cocok dengan catatan kepemilikan.')
+      }
+
+      const accountIds = new Set([previousPurchase?.accountId, values?.purchaseAccountId].filter(Boolean))
+      const accounts = []
+      for (const accountId of accountIds) {
+        const accountSnapshot = await transaction.get(doc(db, 'users', userId, 'accounts', accountId))
+        if (accountSnapshot.exists()) accounts.push({ ...accountSnapshot.data(), id: accountId })
+      }
+      const { purchase, changes } = goldPurchaseChanges(holdingId, previousPurchase, values, accounts)
+      preparedPayment = true
+      for (const { accountId, balance } of changes) {
+        transaction.update(doc(db, 'users', userId, 'accounts', accountId), { currentBalance: balance, updatedAt: serverTimestamp() })
+      }
+      if (purchase) {
+        const record = { ...purchase, transactionDate: Timestamp.fromDate(purchase.transactionDate), updatedAt: serverTimestamp() }
+        if (create) transaction.set(purchaseRef, { ...record, createdAt: serverTimestamp() })
+        else transaction.update(purchaseRef, record)
+      } else transaction.delete(purchaseRef)
+    }
+
+    if (create) transaction.set(holdingRef, { ...values, createdAt: serverTimestamp(), updatedAt: serverTimestamp() })
+    else if (values) transaction.update(holdingRef, { ...values, updatedAt: serverTimestamp() })
+    else transaction.delete(holdingRef)
+  })
+
+  try {
+    await commit()
+  } catch (error) {
+    // Balance changes from a concurrent commit can invalidate an already prepared payment in the rules.
+    if (!preparedPayment || error.code !== 'permission-denied') throw error
+    await commit()
+  }
 }
 
 export function saveManualGoldPrice(userId, { date, buybackPerGram }) {
@@ -217,6 +268,7 @@ async function changeTransaction(userId, transactionId, values) {
     const snapshot = await transaction.get(transactionRef)
     if (!snapshot.exists()) throw new Error('Transaksi tidak ditemukan.')
     const previous = snapshot.data()
+    if (previous.goldHoldingId) throw new Error('Kelola transaksi pembelian ini dari halaman Emas UBS.')
     if (values && previous.type === 'adjustment') throw new Error('Penyesuaian saldo hanya dapat dihapus.')
 
     const next = values ? {

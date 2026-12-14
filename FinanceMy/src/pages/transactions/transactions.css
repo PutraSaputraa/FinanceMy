@@ -58,7 +58,7 @@
 .history-day .transaction-amount strong { font-size: 13px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .history-day .transaction-amount span { display: flex; align-items: center; justify-content: flex-end; gap: 3px; font-size: 10px; margin-top: 5px; }
 .history-day .transaction-amount small { display: block; font-size: 10px; color: var(--muted); margin-top: 4px; }
-.history-day .transaction-actions button { height: 34px; width: 30px; }
+.history-day .transaction-actions :is(button, a) { height: 34px; width: 30px; }
 .history-empty { text-align: center; padding: 48px 20px; }
 .history-empty > svg { color: var(--emerald); margin: 0 auto 12px; }
 .history-empty h3 { font-size: 17px; margin: 0 0 8px; }
@@ -104,6 +104,6 @@
   .history-day .transaction-amount span { font-size: 8px; }
   .history-day .transaction-amount { grid-column: 3; grid-row: 1; }
   .history-day .transaction-actions { grid-column: 3; grid-row: 2; justify-content: flex-end; }
-  .history-day .transaction-actions button { height: 28px; width: 32px; }
+  .history-day .transaction-actions :is(button, a) { height: 28px; width: 32px; }
   .history-footnote { font-size: 9px; }
 }

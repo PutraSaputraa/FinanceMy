@@ -19,17 +19,56 @@ service cloud.firestore {
     function validGoldDate(value) {
       return value is string && value.matches('[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])');
     }
+    function hasGoldPayment(data) { return data.get('purchaseAccountId', null) != null; }
     function validGoldHolding(data) {
       return data.keys().hasOnly(['weightMg', 'quantity', 'cost', 'purchaseDate', 'manualBuybackPerBar',
-          'manualBuybackDate', 'createdAt', 'updatedAt'])
+          'manualBuybackDate', 'purchaseAccountId', 'createdAt', 'updatedAt'])
         && data.weightMg is int && data.weightMg > 0 && data.weightMg <= 1000000
         && data.quantity is int && data.quantity > 0 && data.quantity <= 1000
         && (data.cost == null || (data.cost is int && data.cost >= 0 && data.cost <= 1000000000000))
         && (data.purchaseDate == null || validGoldDate(data.purchaseDate))
+        && (!hasGoldPayment(data) || (data.purchaseAccountId is string && data.purchaseAccountId.matches('[^/]+')
+          && data.cost > 0 && data.purchaseDate != null))
         && ((data.manualBuybackPerBar == null && data.manualBuybackDate == null)
           || (data.manualBuybackPerBar is int && data.manualBuybackPerBar > 0
             && data.manualBuybackPerBar <= 1000000000000 && validGoldDate(data.manualBuybackDate)))
         && data.updatedAt == request.time;
+    }
+    function goldHoldingPath(userId, holdingId) {
+      return /databases/$(database)/documents/users/$(userId)/goldHoldings/$(holdingId);
+    }
+    function goldPurchasePath(userId, holdingId) {
+      return /databases/$(database)/documents/users/$(userId)/transactions/$(holdingId);
+    }
+    function matchesGoldPurchase(holdingId, holding, purchase) {
+      return hasGoldPayment(holding) && purchase.goldHoldingId == holdingId && purchase.type == 'expense'
+        && purchase.accountId == holding.purchaseAccountId && purchase.amount == holding.cost
+        && purchase.date == holding.purchaseDate && purchase.transactionDate is timestamp
+        && purchase.get('budgetId', null) == null;
+    }
+    function validTransactionGoldLink(userId, transactionId) {
+      return request.resource.data.get('goldHoldingId', null) == null
+        || (activeOwner(userId) && matchesGoldPurchase(transactionId,
+          getAfter(goldHoldingPath(userId, transactionId)).data, request.resource.data));
+    }
+    function validTransaction(data) {
+      return data.title is string && data.title.size() > 0
+        && validAmount(data, 'amount') && data.amount > 0
+        && data.type in ['income', 'expense', 'transfer', 'refund', 'adjustment'];
+    }
+    function matchesGoldAccountBalance(userId, accountId, delta, requireActive) {
+      let accountPath = /databases/$(database)/documents/users/$(userId)/accounts/$(accountId);
+      let before = get(accountPath).data;
+      let after = getAfter(accountPath).data;
+      return (!requireActive || before.get('isActive', true) != false)
+        && after.currentBalance == before.currentBalance + delta
+        && (delta >= 0 || after.currentBalance >= 0 || before.get('allowNegative', false) == true);
+    }
+    function matchesGoldPaymentEdit(userId, before, after) {
+      return before.purchaseAccountId == after.purchaseAccountId
+        ? matchesGoldAccountBalance(userId, after.purchaseAccountId, before.cost - after.cost, false)
+        : (matchesGoldAccountBalance(userId, before.purchaseAccountId, before.cost, false)
+          && matchesGoldAccountBalance(userId, after.purchaseAccountId, -after.cost, true));
     }
     function validGoldPrice(date, data) {
       return data.keys().hasOnly(['date', 'buybackPerGram', 'source', 'observedAt', 'updatedAt'])
@@ -55,11 +94,12 @@ service cloud.firestore {
           && request.resource.data.isActive is bool;
       }
       match /transactions/{transactionId} {
-        allow read, delete: if activeOwner(userId);
-        allow create, update: if activeOwner(userId)
-          && request.resource.data.title is string && request.resource.data.title.size() > 0
-          && validAmount(request.resource.data, 'amount') && request.resource.data.amount > 0
-          && request.resource.data.type in ['income', 'expense', 'transfer', 'refund', 'adjustment'];
+        allow read: if activeOwner(userId);
+        allow create: if activeOwner(userId) && validTransaction(request.resource.data) && validTransactionGoldLink(userId, transactionId);
+        allow update: if activeOwner(userId) && validTransaction(request.resource.data) && validTransactionGoldLink(userId, transactionId)
+          && request.resource.data.get('goldHoldingId', null) == resource.data.get('goldHoldingId', null);
+        allow delete: if activeOwner(userId) && (resource.data.get('goldHoldingId', null) == null
+          || (activeOwner(userId) && !existsAfter(goldHoldingPath(userId, transactionId))));
       }
       match /budgets/{budgetId} {
         allow read, delete: if activeOwner(userId);
@@ -68,11 +108,21 @@ service cloud.firestore {
           && request.resource.data.method in ['fixed', 'adaptive', 'rollover', 'saving', 'hybrid'];
       }
       match /goldHoldings/{holdingId} {
-        allow read, delete: if activeOwner(userId);
+        allow read: if activeOwner(userId);
         allow create: if activeOwner(userId) && validGoldHolding(request.resource.data)
-          && request.resource.data.createdAt == request.time;
+          && request.resource.data.createdAt == request.time
+          && (!hasGoldPayment(request.resource.data)
+            || (matchesGoldPurchase(holdingId, request.resource.data, getAfter(goldPurchasePath(userId, holdingId)).data)
+              && matchesGoldAccountBalance(userId, request.resource.data.purchaseAccountId, -request.resource.data.cost, true)));
         allow update: if activeOwner(userId) && validGoldHolding(request.resource.data)
-          && request.resource.data.createdAt == resource.data.createdAt;
+          && request.resource.data.createdAt == resource.data.createdAt
+          && hasGoldPayment(request.resource.data) == hasGoldPayment(resource.data)
+          && (!hasGoldPayment(request.resource.data)
+            || (matchesGoldPurchase(holdingId, request.resource.data, getAfter(goldPurchasePath(userId, holdingId)).data)
+              && matchesGoldPaymentEdit(userId, resource.data, request.resource.data)));
+        allow delete: if activeOwner(userId) && (!hasGoldPayment(resource.data)
+          || (!existsAfter(goldPurchasePath(userId, holdingId))
+            && matchesGoldAccountBalance(userId, resource.data.purchaseAccountId, resource.data.cost, false)));
       }
       match /goldPrices/{date} {
         allow read: if activeOwner(userId);
