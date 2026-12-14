@@ -16,6 +16,29 @@ service cloud.firestore {
     }
     function validName(data) { return data.name is string && data.name.size() > 0 && data.name.size() <= 120; }
     function validAmount(data, field) { return data[field] is number && data[field] >= 0; }
+    function validGoldDate(value) {
+      return value is string && value.matches('[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])');
+    }
+    function validGoldHolding(data) {
+      return data.keys().hasOnly(['weightMg', 'quantity', 'cost', 'purchaseDate', 'manualBuybackPerBar',
+          'manualBuybackDate', 'createdAt', 'updatedAt'])
+        && data.weightMg is int && data.weightMg > 0 && data.weightMg <= 1000000
+        && data.quantity is int && data.quantity > 0 && data.quantity <= 1000
+        && (data.cost == null || (data.cost is int && data.cost >= 0 && data.cost <= 1000000000000))
+        && (data.purchaseDate == null || validGoldDate(data.purchaseDate))
+        && ((data.manualBuybackPerBar == null && data.manualBuybackDate == null)
+          || (data.manualBuybackPerBar is int && data.manualBuybackPerBar > 0
+            && data.manualBuybackPerBar <= 1000000000000 && validGoldDate(data.manualBuybackDate)))
+        && data.updatedAt == request.time;
+    }
+    function validGoldPrice(date, data) {
+      return data.keys().hasOnly(['date', 'buybackPerGram', 'source', 'observedAt', 'updatedAt'])
+        && validGoldDate(date) && data.date == date
+        && data.buybackPerGram is int && data.buybackPerGram > 0 && data.buybackPerGram <= 1000000000000
+        && ((data.source == 'manual' && data.observedAt == null)
+          || (data.source == 'feed' && data.observedAt is string && data.observedAt.size() == 24))
+        && data.updatedAt == request.time;
+    }
 
     match /users/{userId} {
       allow create: if false;
@@ -43,6 +66,20 @@ service cloud.firestore {
         allow create, update: if activeOwner(userId) && validName(request.resource.data)
           && validAmount(request.resource.data, 'amount') && request.resource.data.amount > 0
           && request.resource.data.method in ['fixed', 'adaptive', 'rollover', 'saving', 'hybrid'];
+      }
+      match /goldHoldings/{holdingId} {
+        allow read, delete: if activeOwner(userId);
+        allow create: if activeOwner(userId) && validGoldHolding(request.resource.data)
+          && request.resource.data.createdAt == request.time;
+        allow update: if activeOwner(userId) && validGoldHolding(request.resource.data)
+          && request.resource.data.createdAt == resource.data.createdAt;
+      }
+      match /goldPrices/{date} {
+        allow read: if activeOwner(userId);
+        allow delete: if activeOwner(userId) && resource.data.source == 'manual';
+        allow create: if activeOwner(userId) && validGoldPrice(date, request.resource.data);
+        allow update: if activeOwner(userId) && validGoldPrice(date, request.resource.data)
+          && (request.resource.data.source == 'manual' || resource.data.source == 'feed');
       }
       match /categories/{categoryId} {
         allow read: if activeOwner(userId);

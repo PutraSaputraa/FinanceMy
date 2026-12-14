@@ -13,6 +13,8 @@ const OnboardingPage = lazy(() => import('./pages/auth/OnboardingPage'))
 const DashboardPage = lazy(() => import('./pages/dashboard/DashboardPage'))
 const TransactionsPage = lazy(() => import('./pages/transactions/TransactionsPage'))
 const AccountsPage = lazy(() => import('./pages/accounts/AccountsPage'))
+const InvestmentsPage = lazy(() => import('./pages/investments/InvestmentsPage'))
+const GoldInvestmentPage = lazy(() => import('./pages/investments/GoldInvestmentPage'))
 const BudgetsPage = lazy(() => import('./pages/budgets/BudgetsPage'))
 const RecurringPage = lazy(() => import('./pages/recurring/RecurringPage'))
 const GoalsPage = lazy(() => import('./pages/goals/GoalsPage'))
@@ -50,6 +52,8 @@ export default function App() {
       <Route path="/dashboard" element={<DashboardPage/>}/>
       <Route path="/transaksi" element={<TransactionsPage/>}/>
       <Route path="/akun" element={<AccountsPage/>}/>
+      <Route path="/investasi" element={<InvestmentsPage/>}/>
+      <Route path="/investasi/emas" element={<GoldInvestmentPage/>}/>
       <Route path="/budget" element={<BudgetsPage/>}/>
       <Route path="/rutin" element={<RecurringPage/>}/>
       <Route path="/target" element={<GoalsPage/>}/>

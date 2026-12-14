@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { BarChart3, Bell, CalendarClock, CircleDollarSign, Goal, HandCoins, LayoutDashboard, LogOut, Menu, Moon, Plus, ReceiptText, Search, Settings, Sun, WalletCards, X } from 'lucide-react'
+import { BarChart3, Bell, CalendarClock, CircleDollarSign, Coins, Goal, HandCoins, LayoutDashboard, LogOut, Menu, Moon, Plus, ReceiptText, Search, Settings, Sun, WalletCards, X } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
 import { useFinance } from '../../context/FinanceContext'
@@ -17,6 +17,7 @@ const navigation = [
   { label: 'Akun', path: '/akun', icon: WalletCards },
   { label: 'Budget', path: '/budget', icon: CircleDollarSign },
   { label: 'Transaksi Rutin', path: '/rutin', icon: CalendarClock },
+  { label: 'Investasi', path: '/investasi', icon: Coins },
   { label: 'Target Keuangan', path: '/target', icon: Goal },
   { label: 'Utang & Piutang', path: '/utang', icon: HandCoins },
   { label: 'Laporan', path: '/laporan', icon: BarChart3 },

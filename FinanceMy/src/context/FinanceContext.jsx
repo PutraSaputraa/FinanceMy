@@ -7,7 +7,8 @@ import { budgetMonthKey, budgetsForDate, monthlyBudgets } from '../utils/budgets
 import { buildRecurringPayment, recurringCategory, recurringDateKey, recurringDueDate } from '../utils/recurring'
 import { balanceChanges } from '../utils/transactionBalances'
 import { categoryNames, mergeCategories, taxonomyRecord } from '../utils/taxonomy'
-import { createTaxonomyRecord, saveUserSettings, setTaxonomyActive } from '../services/financeService'
+import { goldDateKey, shiftGoldDateKey } from '../utils/goldPortfolio'
+import { createTaxonomyRecord, deleteGoldHolding, deleteManualGoldPrice, saveManualGoldPrice, saveUserSettings, setTaxonomyActive, updateGoldHolding } from '../services/financeService'
 
 const FinanceContext = createContext(null)
 const collectionKeys = ['accounts', 'transactions', 'budgets', 'bills', 'recurringTransactions', 'goals', 'debts', 'receivables', 'installments', 'categories', 'tags', 'settings']
@@ -22,6 +23,10 @@ function emptyFirebaseData(ownerUid = null) {
     bills: [],
     recurringTransactions: [],
     goals: [],
+    goldHoldings: [],
+    goldHoldingsError: null,
+    goldPrices: [],
+    goldPricesError: null,
     debts: [],
     receivables: [],
     installments: [],
@@ -31,6 +36,11 @@ function emptyFirebaseData(ownerUid = null) {
 }
 
 function initialDemoData() {
+  const date = goldDateKey()
+  const goldPrices = [2_128_000, 2_072_000, 2_159_000, 2_135_000, 2_199_000, 2_181_000, 2_240_000].map((buybackPerGram, index) => {
+    const priceDate = shiftGoldDateKey(date, (index - 6) * 7)
+    return { id: priceDate, date: priceDate, buybackPerGram, source: 'demo', observedAt: null }
+  })
   return {
     categories: [], tags: [], settings: [],
     accounts: demoAccounts,
@@ -39,6 +49,11 @@ function initialDemoData() {
     bills: upcomingBills,
     recurringTransactions: upcomingBills.map((bill, index) => ({ ...bill, name: bill.title, nextDate: format(addDays(new Date(), [3, 7, 10][index]), 'yyyy-MM-dd'), frequency: 'Bulanan', type: bill.title === 'Netflix' ? 'Langganan' : 'Tagihan' })),
     goals: demoGoals,
+    goldHoldings: [
+      { id: 'demo-gold-1', weightMg: 1000, quantity: 2, cost: 4_180_000, purchaseDate: shiftGoldDateKey(date, -42) },
+      { id: 'demo-gold-2', weightMg: 500, quantity: 1, cost: 1_150_000, purchaseDate: shiftGoldDateKey(date, -24) },
+    ],
+    goldPrices,
     debts: demoDebtRecords.utang,
     receivables: demoDebtRecords.piutang,
     installments: demoDebtRecords.cicilan,
@@ -110,9 +125,9 @@ export function FinanceProvider({ children }) {
   useEffect(() => {
     if (!user || user.isDemo) return undefined
     const userId = user.uid
-    const update = (key, data) => setFirebaseData((current) => {
+    const update = (key, data, extra = {}) => setFirebaseData((current) => {
       const base = current.ownerUid === userId ? current : emptyFirebaseData(userId)
-      return { ...base, [key]: data, loaded: { ...base.loaded, [key]: true } }
+      return { ...base, ...extra, [key]: data, loaded: { ...base.loaded, [key]: true } }
     })
     const fail = (key) => (firestoreError) => setFirebaseData((current) => {
       const base = current.ownerUid === userId ? current : emptyFirebaseData(userId)
@@ -135,6 +150,12 @@ export function FinanceProvider({ children }) {
       }))), 'dueDate', fail('bills')),
       subscribeCollection(userId, 'recurringTransactions', (data) => update('recurringTransactions', data), undefined, fail('recurringTransactions')),
       subscribeCollection(userId, 'goals', (data) => update('goals', data), undefined, fail('goals')),
+      subscribeCollection(userId, 'goldHoldings',
+        (data) => update('goldHoldings', data, { goldHoldingsError: null }), 'createdAt',
+        (goldHoldingsError) => update('goldHoldings', [], { goldHoldingsError })),
+      subscribeCollection(userId, 'goldPrices',
+        (data) => update('goldPrices', data, { goldPricesError: null }), 'date',
+        (goldPricesError) => update('goldPrices', [], { goldPricesError })),
       subscribeCollection(userId, 'debts', (data) => update('debts', data), undefined, fail('debts')),
       subscribeCollection(userId, 'receivables', (data) => update('receivables', data), undefined, fail('receivables')),
       subscribeCollection(userId, 'installments', (data) => update('installments', data), undefined, fail('installments')),
@@ -394,6 +415,58 @@ export function FinanceProvider({ children }) {
     notify('Target keuangan berhasil dihapus')
   }
 
+  const saveGoldHolding = async (record, holdingId) => {
+    if (isDemo) {
+      const id = holdingId || crypto.randomUUID()
+      const createdAt = new Date()
+      setDemoData((current) => ({
+        ...current,
+        goldHoldings: holdingId
+          ? current.goldHoldings.map((item) => item.id === id ? { ...item, ...record } : item)
+          : [{ id, createdAt, ...record }, ...current.goldHoldings],
+      }))
+    } else if (holdingId) {
+      await updateGoldHolding(user.uid, holdingId, record)
+    } else {
+      await addUserRecord(user.uid, 'goldHoldings', record)
+    }
+    notify(holdingId ? 'Catatan emas diperbarui' : 'Emas berhasil dicatat')
+  }
+
+  const removeGoldHolding = async (holdingId) => {
+    if (isDemo) {
+      setDemoData((current) => ({
+        ...current, goldHoldings: current.goldHoldings.filter((item) => item.id !== holdingId),
+      }))
+    } else {
+      await deleteGoldHolding(user.uid, holdingId)
+    }
+    notify('Catatan emas dihapus')
+  }
+
+  const saveGoldPrice = async (record) => {
+    if (isDemo) {
+      const price = { ...record, id: record.date, source: 'manual', observedAt: null }
+      setDemoData((current) => ({
+        ...current, goldPrices: [...current.goldPrices.filter((item) => item.date !== price.date), price],
+      }))
+    } else {
+      await saveManualGoldPrice(user.uid, record)
+    }
+    notify('Harga buyback UBS tersimpan')
+  }
+
+  const removeGoldPrice = async (date) => {
+    if (isDemo) {
+      setDemoData((current) => ({
+        ...current, goldPrices: current.goldPrices.filter((price) => price.date !== date),
+      }))
+    } else {
+      await deleteManualGoldPrice(user.uid, date)
+    }
+    notify('Catatan harga UBS dihapus')
+  }
+
   const addDebtRecord = async (kind, values) => {
     const collectionName = kind === 'piutang' ? 'receivables' : kind === 'cicilan' ? 'installments' : 'debts'
     const key = collectionName
@@ -413,6 +486,8 @@ export function FinanceProvider({ children }) {
 
   const value = {
     ...activeData,
+    goldHoldingsLoading: Boolean(user && !isDemo && (!ownsFirebaseData || !firebaseData.loaded.goldHoldings)),
+    goldPricesLoading: Boolean(user && !isDemo && (!ownsFirebaseData || !firebaseData.loaded.goldPrices)),
     categories,
     assistantSettings: activeData.settings.find((item) => item.id === 'assistant') || {},
     addTaxonomy,
@@ -441,6 +516,10 @@ export function FinanceProvider({ children }) {
     addGoal,
     editGoal,
     removeGoal,
+    saveGoldHolding,
+    removeGoldHolding,
+    saveGoldPrice,
+    removeGoldPrice,
     addDebtRecord,
     payBill,
   }

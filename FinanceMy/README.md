@@ -13,6 +13,7 @@ FinanceMy adalah aplikasi web pengelolaan keuangan pribadi berbasis React dan Fi
 - Dashboard saldo, arus kas, budget adaptif, tagihan, transaksi, forecast, dan insight.
 - Form pemasukan, pengeluaran, dan transfer dengan validasi, serta edit dan hapus transaksi yang memperbarui saldo akun.
 - Akun/dompet dan rekonsiliasi saldo.
+- Portofolio emas batangan UBS, estimasi buyback, dan ringkasan investasi di dashboard.
 - Budget per kategori untuk bulan kalender berjalan, dengan panduan harian tetap atau adaptif.
 - Transaksi rutin dengan pengingat, pembayaran manual, dan pencegahan pencatatan ganda per periode.
 - Target keuangan, dana darurat, utang, piutang, dan cicilan.
@@ -64,6 +65,14 @@ npm run build
 ```
 
 Hasil build berada di folder `dist/`.
+
+## Investasi
+
+Buka **Investasi → Emas UBS** untuk mencatat jumlah keping, berat, dan modal pembelian. Gunakan **Catat harga** untuk menyimpan buyback **1 gram** dan tanggalnya dari [UBS Lifestyle](https://ubslifestyle.com/harga-buyback-hari-ini/). Harga manual per keping dipakai selama tanggalnya sama atau lebih baru dari tanggal acuan 1 gram.
+
+Dashboard menampilkan harga UBS 1 gram dan estimasi riwayat nilai keping yang tercatat saat ini sesuai tanggal belinya. Riwayat memakai harga dengan tanggal yang tersedia dari catatan pribadi. Data ilustrasi disediakan di mode demo.
+
+Deploy `firestore.rules` bersama aplikasi. Opsional, aktifkan Netlify Function `gold-buyback` dengan `UBS_ZAPI_API_KEY` di environment server jika sudah memiliki akses dan izin memakai data UBS melalui [Zapi](https://zapi.ink/api/finance/ubs). Harga 1 gram dari feed disimpan per tanggal saat fitur dibuka sehingga grafik dapat bertambah dari waktu ke waktu. Catatan manual di tanggal yang sama punya prioritas.
 
 ## Riwayat transaksi dan laporan
 

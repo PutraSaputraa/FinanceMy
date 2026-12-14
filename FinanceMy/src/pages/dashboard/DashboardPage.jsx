@@ -12,6 +12,7 @@ import { calculateCashFlow } from '../../utils/calculations'
 import { buildCategoryData, buildMonthlyCashFlow, firstName, getGreeting, getMonthInfo, getPeriodSummary, percentageChange } from '../../utils/analytics'
 import { dailyBudgetSummary, todayBudgetExpense } from '../../utils/budgets'
 import { formatCompact, formatCurrency, formatDate } from '../../utils/formatters'
+import GoldDashboardCard from '../investments/GoldDashboardCard'
 
 function MetricCard({ label, value, change, icon: Icon, tone, note }) {
   return <article className={`metric-card ${tone}`}>
@@ -78,6 +79,8 @@ export default function DashboardPage() {
         <p className="daily-hint"><Sparkles/>{totalBudget ? <>Pengeluaran yang masuk budget; <strong>{month.daysRemaining} hari</strong> tersisa bulan ini.</> : <>Buat budget agar panduan harian dapat dihitung.</>}</p>
       </article>
     </section>
+
+    <GoldDashboardCard/>
 
     <section className="dashboard-grid chart-section">
       <article className="card span-8 chart-card">
