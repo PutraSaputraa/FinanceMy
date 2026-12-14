@@ -1,6 +1,7 @@
 export const MAX_GOLD_WEIGHT_MG = 1_000_000
 export const MAX_GOLD_QUANTITY = 1_000
 export const MAX_GOLD_AMOUNT = 1_000_000_000_000
+export const UBS_ARCHIVE_PAGE = 'https://gold.hafidznrg.my.id/data'
 
 const gramFormatter = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 3 })
 const jakartaDateFormatter = new Intl.DateTimeFormat('sv-SE', {
@@ -60,13 +61,13 @@ export function goldBuybackHistory(prices, weight) {
   })).filter((point) => isGoldPrice(point.value))
 }
 
-export function mergeGoldPrices(savedPrices, feedQuotes, today) {
-  const prices = new Map(savedPrices.filter((price) => isGoldBuybackQuote(price) && price.date <= today)
+export function mergeGoldPrices(savedPrices, feedQuotes, today, archiveQuotes = []) {
+  const prices = new Map([...archiveQuotes, ...savedPrices].filter((price) => isGoldBuybackQuote(price) && price.date <= today)
     .map((price) => [price.date, price]))
   for (const quote of feedQuotes) {
     if (!isGoldBuybackQuote(quote) || quote.date > today) continue
     const saved = prices.get(quote.date)
-    if (!saved || (saved.source !== 'manual' && saved.observedAt <= quote.observedAt)) {
+    if (!saved || saved.source === 'archive' || (saved.source !== 'manual' && saved.observedAt <= quote.observedAt)) {
       prices.set(quote.date, quote)
     }
   }

@@ -1,7 +1,16 @@
-import { formatGoldWeight, goldDateKey, isGoldDateKey, isGoldPrice } from './goldPortfolio.js'
+import { formatGoldWeight, goldDateKey, isGoldDateKey, isGoldPrice, MAX_GOLD_QUANTITY } from './goldPortfolio.js'
 import { balanceChanges } from './transactionBalances.js'
 
 export const GOLD_PURCHASE_CATEGORY = 'Investasi Emas'
+
+export function goldPurchaseReference(priceBoards, date, weightMg, quantity) {
+  if (!isGoldDateKey(date) || weightMg == null || !Number.isInteger(quantity) || quantity < 1 || quantity > MAX_GOLD_QUANTITY) return null
+  const quote = priceBoards.find((board) => board.date === date && isGoldPrice(board.buyPriceByWeightMg?.[weightMg]))
+  if (!quote) return null
+  const unitPrice = quote.buyPriceByWeightMg[weightMg]
+  const total = unitPrice * quantity
+  return isGoldPrice(total) ? { unitPrice, total, source: quote.source } : null
+}
 
 export function goldPurchaseChanges(holdingId, previousPurchase, holding, accounts) {
   let purchase = null

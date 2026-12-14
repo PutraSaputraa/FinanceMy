@@ -30,17 +30,18 @@ async function fetchUbsQuote(apiKey, now) {
     throw new Error('Zapi did not return the UBS price board in rupiah.')
   }
 
+  const buyPriceByWeightMg = {}
   const buybackByWeightMg = {}
   for (const item of data.items) {
     const weightMg = Math.round(item?.weightGram * 1000)
-    if (Number.isFinite(item?.weightGram) && weightMg > 0 && weightMg <= MAX_GOLD_WEIGHT_MG &&
-        isGoldPrice(item.buybackPrice)) {
-      buybackByWeightMg[weightMg] = item.buybackPrice
-    }
+    if (!Number.isFinite(item?.weightGram) || weightMg <= 0 || weightMg > MAX_GOLD_WEIGHT_MG) continue
+    if (isGoldPrice(item.buyPrice)) buyPriceByWeightMg[weightMg] = item.buyPrice
+    if (isGoldPrice(item.buybackPrice)) buybackByWeightMg[weightMg] = item.buybackPrice
   }
   const quote = {
     date: data.asOf,
     buybackPerGram: buybackByWeightMg[1000],
+    buyPriceByWeightMg,
     buybackByWeightMg,
     source: 'feed',
     observedAt: now.toISOString(),

@@ -149,7 +149,9 @@ export default function GoldInvestmentPage() {
           <button className="secondary-btn" onClick={closeDialog} disabled={busy}>Batal</button>
           <button className="danger-btn" onClick={() => persist(null)} disabled={busy}>{busy ? 'Menghapus...' : 'Hapus catatan'}</button>
         </div>
-      </div> : <GoldHoldingForm key={dialog.id} holding={dialog.holding} accounts={accounts} onSave={persist} onClose={closeDialog} busy={busy} error={error}/>}
+      </div> : <GoldHoldingForm key={dialog.id} holding={dialog.holding} accounts={accounts}
+        priceBoards={investment.purchasePriceBoards} pricesLoading={investment.purchasePricesLoading}
+        onSave={persist} onClose={closeDialog} busy={busy} error={error}/>}
     </Modal>}
   </div>
 }

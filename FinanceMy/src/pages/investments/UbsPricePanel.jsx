@@ -6,7 +6,7 @@ import { useFinance } from '../../context/FinanceContext'
 import { formatDateKey } from '../../utils/formatters'
 import { isGoldBuybackQuote } from '../../utils/goldPortfolio'
 
-const sourceLabel = { manual: 'Catatan manual', feed: 'UBS via Zapi', demo: 'Data demo' }
+const sourceLabel = { manual: 'Catatan manual', feed: 'UBS via Zapi', archive: 'Arsip UBS Lifestyle', demo: 'Data demo' }
 
 function UbsPriceForm({ price, today, onSave, onClose, busy }) {
   const [date, setDate] = useState(price?.date ?? today)
@@ -44,12 +44,12 @@ function UbsPriceForm({ price, today, onSave, onClose, busy }) {
 
 export default function UbsPricePanel({ investment, amount }) {
   const { goldPricesLoading, goldPricesError, saveGoldPrice, removeGoldPrice } = useFinance()
-  const { quote, prices, date, priceLoading, priceFeedConfigured, priceFeedError, refresh } = investment
+  const { quote, prices, date, priceLoading, priceFeedConfigured, priceFeedError, archiveAvailable, archiveLoading, archiveError, refresh } = investment
   const [dialog, setDialog] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const canManage = !goldPricesLoading && !goldPricesError
-  const records = [...prices].reverse()
+  const records = prices.filter((price) => price.source !== 'archive').reverse()
 
   const openDialog = (price = null, deleting = false) => {
     setDialog({ price, deleting })
@@ -83,7 +83,8 @@ export default function UbsPricePanel({ investment, amount }) {
         <span>{quote ? `${formatDateKey(quote.date)} · ${sourceLabel[quote.source]}` : priceLoading ? 'Memuat harga...' : 'Harga belum tercatat'}</span>
       </div>
       <div className="gold-price-actions">
-        {(priceFeedConfigured || priceFeedError) && <button className="secondary-btn gold-refresh" onClick={refresh} disabled={priceLoading} aria-label="Muat ulang harga UBS tersimpan"><RefreshCw size={16}/></button>}
+        {(priceFeedConfigured || priceFeedError || archiveAvailable || archiveError) && <button className="secondary-btn gold-refresh" onClick={refresh}
+          disabled={priceLoading || archiveLoading} aria-label="Muat ulang harga UBS tersimpan"><RefreshCw size={16}/></button>}
         <button className="secondary-btn" onClick={() => openDialog()} disabled={!canManage}><Plus size={16}/>Catat harga</button>
       </div>
     </div>

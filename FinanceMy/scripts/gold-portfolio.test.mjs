@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readGoldMarket, synchronizeGoldMarket } from '../netlify/functions/_lib/gold-market.mjs'
 import goldBuyback from '../netlify/functions/gold-buyback.mjs'
+import goldHistory from '../netlify/functions/gold-history.mjs'
 import { config as syncConfig } from '../netlify/functions/gold-buyback-sync.mjs'
 import { goldBuybackHistory, goldBuybackWeights, goldDateKey, goldPortfolio, goldPortfolioHistory, mergeGoldPrices, parseGoldWeight } from '../src/utils/goldPortfolio.js'
-import { goldPurchaseChanges } from '../src/utils/goldPurchase.js'
+import { goldPurchaseChanges, goldPurchaseReference } from '../src/utils/goldPurchase.js'
 import { transactionTime } from '../src/utils/transactionHistory.js'
 
 const quote = { date: '2026-12-14', buybackPerGram: 2_100_000 }
@@ -99,6 +100,64 @@ test('uses published prices for each weight in the UBS chart', () => {
   assert.equal(goldBuybackHistory(prices, 1000).length, 3)
 })
 
+test('serves UBS history by exact date and weight without using a Zapi key', async (t) => {
+  const archive = {
+    source: 'ubslifestyle', brand: 'ubs', product: 'gold_bar', fields: ['date', 'variant', 'w', 'sell', 'buyback'],
+    rows: [
+      ['2023-11-20', '', 1, null, 972_000],
+      ['2026-12-10', '2026', 1, 2_300_000, null],
+      ['2026-12-11', '2026', 1, 2_308_700, 2_170_000],
+      ['2026-12-11', '2025', 3, 6_800_000, 6_450_000],
+      ['2026-12-11', '2026', 3, 6_891_200, 6_512_000],
+      ['2026-12-12', '2026', 1, 2_335_100, 2_193_000],
+      ['2026-12-12', '2026', 3, 6_970_300, 6_581_000],
+      ['2026-12-15', '2026', 1, 3_000_000, 2_500_000],
+      ['2026-02-30', '2026', 1, 3_000_000, 2_500_000],
+    ],
+  }
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json(archive))
+  const url = 'http://localhost/.netlify/functions/gold-history'
+  const now = new Date('2026-12-14T10:00:00Z')
+  const db = testMarketDb()
+  const options = { now, getDb: async () => db }
+  const response = await goldHistory(new Request(url), options)
+  assert.equal(response.status, 200)
+  assert.match(response.headers.get('Netlify-CDN-Cache-Control'), /durable/)
+  assert.equal(fetch.mock.callCount(), 1)
+  assert.equal(fetch.mock.calls[0].arguments[0], 'https://gold.hafidznrg.my.id/data/series/ubslifestyle-ubs.json')
+  assert.equal(fetch.mock.calls[0].arguments[1].headers['x-api-key'], undefined)
+
+  const { quotes, storedAt } = await response.json()
+  assert.equal(storedAt, now.toISOString())
+  assert.deepEqual(quotes.map(({ date }) => date), ['2023-11-20', '2026-12-10', '2026-12-11', '2026-12-12'])
+  assert.deepEqual(goldBuybackHistory(quotes, 3000), [
+    { date: '2026-12-11', value: 6_512_000 },
+    { date: '2026-12-12', value: 6_581_000 },
+  ])
+  const daily = { ...quotes.at(-1), source: 'feed', observedAt: now.toISOString(), buyPriceByWeightMg: { 3000: 6_975_000 } }
+  const manual = { date: '2026-12-11', buybackPerGram: 2_000_000, source: 'manual', observedAt: null }
+  assert.deepEqual(mergeGoldPrices([manual], [daily], '2026-12-14', quotes), [quotes[0], manual, daily])
+  const boards = [daily, ...quotes]
+  assert.deepEqual(goldPurchaseReference(boards, '2026-12-11', 3000, 2), {
+    source: 'archive', unitPrice: 6_891_200, total: 13_782_400,
+  })
+  assert.equal(goldPurchaseReference(boards, '2026-12-12', 3000, 1).unitPrice, 6_975_000)
+  assert.equal(goldPurchaseReference(boards, '2026-12-10', 1000, 1).unitPrice, 2_300_000)
+  assert.equal(goldPurchaseReference(boards, '2026-12-13', 3000, 1), null)
+  assert.equal(goldPurchaseReference(boards, '2023-11-20', 1000, 1), null)
+  assert.equal(goldPurchaseReference(boards, '2026-12-11', 2000, 1), null)
+  assert.equal(goldPurchaseReference(boards, '2026-12-11', 3000, 0), null)
+
+  fetch.mock.mockImplementation(async () => new Response(null, { status: 502 }))
+  const cached = await goldHistory(new Request(url), { ...options, now: new Date('2026-12-15T10:00:00Z') })
+  assert.deepEqual(await cached.json(), { quotes, storedAt })
+  assert.equal((await goldHistory(new Request(url, { method: 'POST' }), options)).status, 405)
+  assert.equal(fetch.mock.callCount(), 1)
+  const unavailable = await goldHistory(new Request(url), { ...options, getDb: async () => testMarketDb() })
+  assert.equal(unavailable.status, 503)
+  assert.equal(unavailable.headers.get('Cache-Control'), 'no-store')
+})
+
 test('records the actual dated purchase and adjusts only the change in what each account paid', () => {
   const cash = { id: 'cash', name: 'Tunai', currentBalance: 800_000 }
   const bank = { id: 'bank', name: 'Bank', currentBalance: 2_000_000 }
@@ -185,6 +244,7 @@ test('fetches the full UBS board once per Jakarta date even with concurrent or r
   const stored = await readGoldMarket(db)
   assert.equal(stored.syncStatus, 'ready')
   assert.equal(stored.quotes[0].buybackPerGram, 2_174_000)
+  assert.equal(stored.quotes[0].buyPriceByWeightMg[3000], 6_900_000)
   assert.equal(stored.quotes[0].buybackByWeightMg[3000], 6_524_000)
   fetch.mock.mockImplementation(async () => new Response(null, { status: 429 }))
   await assert.rejects(synchronizeGoldMarket(db, 'local-test-key', next), /HTTP 429/)

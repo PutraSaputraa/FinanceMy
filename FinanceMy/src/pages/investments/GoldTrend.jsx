@@ -3,18 +3,22 @@ import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip,
 import { useFinance } from '../../context/FinanceContext'
 import { useTheme } from '../../context/ThemeContext'
 import { formatCurrency, formatDateKey } from '../../utils/formatters'
-import { formatGoldWeight, goldBuybackHistory, goldBuybackWeights, goldPortfolioHistory, shiftGoldDateKey } from '../../utils/goldPortfolio'
+import { formatGoldWeight, goldBuybackHistory, goldBuybackWeights, goldPortfolioHistory, shiftGoldDateKey, UBS_ARCHIVE_PAGE } from '../../utils/goldPortfolio'
 
 const DAY_MS = 86_400_000
 const compactPrice = new Intl.NumberFormat('id-ID', { notation: 'compact', maximumFractionDigits: 3 })
 const tickDate = (time, pattern) => formatDateKey(new Date(time).toISOString().slice(0, 10), pattern)
 
-function GoldTrendChart({ data, weight }) {
+function GoldTrendChart({ data, weight, archiveAvailable, archiveLoading }) {
   const gradientId = useId()
   const singlePoint = data.length === 1
   const firstTime = data[0].time
+  const axisDateFormat = data.at(-1).time - firstTime > 365 * DAY_MS ? 'MMM yy' : 'd MMM'
   const market = weight != null
   const hasCost = !market && data.some((point) => point.cost != null)
+  const firstValue = data[0].value
+  const flat = data.every(({ value, cost }) => value === firstValue && (!hasCost || cost == null || cost === firstValue))
+  const padding = Math.ceil(firstValue / 100)
   const seriesName = market ? `Buyback UBS ${formatGoldWeight(weight)} per keping` : 'Estimasi nilai jual'
 
   return <figure className="gold-trend-figure" aria-label={`Grafik ${seriesName}`}>
@@ -30,9 +34,10 @@ function GoldTrendChart({ data, weight }) {
         <XAxis dataKey="time" type="number" scale="time"
           domain={singlePoint ? [firstTime - DAY_MS, firstTime + DAY_MS] : ['dataMin', 'dataMax']}
           ticks={singlePoint ? [firstTime] : undefined}
-          tickFormatter={(time) => tickDate(time, 'd MMM')} tickMargin={7}
+          tickFormatter={(time) => tickDate(time, axisDateFormat)} tickMargin={7}
           tick={{ fontSize: 11, fill: 'var(--muted)' }} minTickGap={30} axisLine={false} tickLine={false}/>
-        <YAxis domain={['auto', 'auto']} tickFormatter={(value) => compactPrice.format(value)} width={58}
+        <YAxis domain={flat ? [firstValue - padding, firstValue + padding] : ['auto', 'auto']}
+          ticks={flat ? [firstValue] : undefined} tickFormatter={(value) => compactPrice.format(value)} width={58}
           tick={{ fontSize: 11, fill: 'var(--muted)' }} axisLine={false} tickLine={false}/>
         <Tooltip labelFormatter={(time) => tickDate(time)} formatter={(value) => formatCurrency(value)}
           contentStyle={{ background: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 10 }}/>
@@ -45,7 +50,9 @@ function GoldTrendChart({ data, weight }) {
     <figcaption className="gold-trend-caption">
       <span><i className="gold-trend-swatch"/>{seriesName}</span>
       {hasCost && <span><i className="gold-trend-swatch cost"/>Modal tercatat</span>}
-      {singlePoint && <small>Pergerakan mulai terlihat setelah harga pada tanggal berikutnya tersimpan.</small>}
+      {market && <span>{data.length} tanggal harga</span>}
+      {archiveAvailable && <small>Arsip UBS Lifestyle dari <a href={UBS_ARCHIVE_PAGE} target="_blank" rel="noreferrer">Momen Emas</a>.</small>}
+      {singlePoint && <small>{archiveLoading ? 'Memuat arsip harga UBS...' : 'Pergerakan mulai terlihat setelah harga pada tanggal berikutnya tersimpan.'}</small>}
       {!market && <small>Estimasi berdasarkan harga UBS dan tanggal beli keping yang tercatat saat ini.</small>}
     </figcaption>
   </figure>
@@ -54,7 +61,7 @@ function GoldTrendChart({ data, weight }) {
 export default function GoldTrend({ investment, marketOnly = false }) {
   const { goldHoldings, goldHoldingsLoading, goldHoldingsError, goldPricesError } = useFinance()
   const { hiddenAmounts } = useTheme()
-  const { prices, date, priceLoading } = investment
+  const { prices, date, priceLoading, archiveAvailable, archiveLoading, archiveError } = investment
   const [selection, setSelection] = useState(null)
   const [period, setPeriod] = useState('90')
   const [selectedWeight, setSelectedWeight] = useState(null)
@@ -70,9 +77,10 @@ export default function GoldTrend({ investment, marketOnly = false }) {
 
   let message = 'Grafik akan muncul setelah harga buyback UBS tersimpan.'
   if (hiddenAmounts) message = 'Grafik disembunyikan sesuai pengaturan nominal.'
-  else if (priceLoading || (!market && goldHoldingsLoading)) message = 'Memuat grafik...'
+  else if (priceLoading || archiveLoading || (!market && goldHoldingsLoading)) message = 'Memuat grafik...'
   else if (goldPricesError || (!market && goldHoldingsError)) message = 'Data pergerakan belum bisa dimuat.'
   else if (!market && !hasHoldings) message = 'Tambahkan kepemilikan emas untuk melihat pergerakan nilainya.'
+  else if (archiveError) message = 'Arsip harga UBS belum bisa dimuat. Muat ulang untuk mencoba lagi.'
   else if (series.length) message = 'Belum ada harga pada rentang ini.'
 
   return <>
@@ -93,7 +101,8 @@ export default function GoldTrend({ investment, marketOnly = false }) {
       </div>
     </div>
     {!hiddenAmounts && chartData.length > 0
-      ? <GoldTrendChart data={chartData} weight={market ? weight : null}/>
+      ? <GoldTrendChart data={chartData} weight={market ? weight : null} archiveAvailable={archiveAvailable} archiveLoading={archiveLoading}/>
       : <p className="gold-trend-empty" role="status">{message}</p>}
+    {!hiddenAmounts && chartData.length > 0 && archiveError && <p className="gold-trend-empty" role="status">Arsip harga UBS belum bisa dimuat.</p>}
   </>
 }

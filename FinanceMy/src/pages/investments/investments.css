@@ -134,8 +134,35 @@
 
 .gold-field-note { color: var(--muted); font-size: 11px; line-height: 1.55; }
 .gold-payment-fields { margin-top: 14px; }
+.gold-auto-price { margin-top: 14px; }
+.gold-price-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+}
+.gold-price-switch:focus-visible { outline: 2px solid var(--emerald); outline-offset: 3px; }
+.gold-price-switch > span {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 35px;
+  height: 20px;
+  padding: 3px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--muted) 68%, var(--surface));
+}
+.gold-price-switch > span::after { content: ''; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+.gold-price-switch[aria-checked="true"] > span { justify-content: flex-end; background: var(--emerald); }
 .gold-form .gold-field-note { margin: 7px 0 0; }
-.gold-field-note a { color: var(--emerald); font-weight: 700; }
+.gold-field-note a, .gold-trend-caption a { color: var(--emerald); font-weight: 700; }
+.gold-trend-caption a:hover { text-decoration: underline; }
 
 :is(.gold-dashboard-card, .gold-market-card) {
   --gold-line: #9f6a19;

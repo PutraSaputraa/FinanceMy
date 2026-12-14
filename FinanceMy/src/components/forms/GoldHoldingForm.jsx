@@ -1,20 +1,24 @@
+import { useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { Link } from 'react-router-dom'
 import AmountInput from './AmountInput'
+import { formatCurrency, formatDateKey } from '../../utils/formatters'
 import {
-  goldDateKey, isGoldDateKey, MAX_GOLD_AMOUNT, MAX_GOLD_QUANTITY, parseGoldWeight,
+  goldDateKey, isGoldDateKey, MAX_GOLD_AMOUNT, MAX_GOLD_QUANTITY, parseGoldWeight, UBS_ARCHIVE_PAGE,
 } from '../../utils/goldPortfolio'
+import { goldPurchaseReference } from '../../utils/goldPurchase'
 
 const validAmount = (value, min) => {
   const amount = Number(value)
   return value === '' || (Number.isSafeInteger(amount) && amount >= min && amount <= MAX_GOLD_AMOUNT)
 }
 
-export default function GoldHoldingForm({ holding, accounts, onSave, onClose, busy, error }) {
+export default function GoldHoldingForm({ holding, accounts, priceBoards, pricesLoading, onSave, onClose, busy, error }) {
   const today = goldDateKey()
+  const [autoPrice, setAutoPrice] = useState(false)
   const recordsPayment = !holding || Boolean(holding.purchaseAccountId)
   const paymentAccounts = accounts.filter((account) => account.isActive !== false || account.id === holding?.purchaseAccountId)
-  const { control, register, handleSubmit, formState: { errors } } = useForm({
+  const { control, register, handleSubmit, clearErrors, formState: { errors } } = useForm({
     defaultValues: {
       weight: holding ? String(holding.weightMg / 1000).replace('.', ',') : '',
       quantity: holding?.quantity ?? 1,
@@ -25,18 +29,28 @@ export default function GoldHoldingForm({ holding, accounts, onSave, onClose, bu
       manualBuybackDate: holding?.manualBuybackDate ?? today,
     },
   })
-  const manualPrice = useWatch({ control, name: 'manualBuybackPerBar' })
-  const validDate = (value) => (isGoldDateKey(value) && value <= today) || 'Pilih tanggal yang valid.'
-
-  const submit = (values) => onSave({
-    weightMg: parseGoldWeight(values.weight),
-    quantity: Number(values.quantity),
-    cost: values.cost === '' ? null : Number(values.cost),
-    purchaseDate: values.purchaseDate || null,
-    ...(recordsPayment && { purchaseAccountId: values.purchaseAccountId }),
-    manualBuybackPerBar: values.manualBuybackPerBar === '' ? null : Number(values.manualBuybackPerBar),
-    manualBuybackDate: values.manualBuybackPerBar === '' ? null : values.manualBuybackDate,
+  const [weight, quantity, purchaseDate, manualPrice] = useWatch({
+    control, name: ['weight', 'quantity', 'purchaseDate', 'manualBuybackPerBar'],
   })
+  const validDate = (value) => (isGoldDateKey(value) && value <= today) || 'Pilih tanggal yang valid.'
+  const reference = autoPrice ? goldPurchaseReference(priceBoards, purchaseDate, parseGoldWeight(weight), Number(quantity)) : null
+
+  const submit = (values) => {
+    const weightMg = parseGoldWeight(values.weight)
+    const count = Number(values.quantity)
+    const cost = values.cost === '' ? null : Number(values.cost)
+    const autoTotal = autoPrice ? goldPurchaseReference(priceBoards, values.purchaseDate, weightMg, count)?.total : null
+    if (autoPrice && autoTotal == null) return
+    return onSave({
+      weightMg,
+      quantity: count,
+      cost: autoTotal ?? cost,
+      purchaseDate: values.purchaseDate || null,
+      ...(recordsPayment && { purchaseAccountId: values.purchaseAccountId }),
+      manualBuybackPerBar: values.manualBuybackPerBar === '' ? null : Number(values.manualBuybackPerBar),
+      manualBuybackDate: values.manualBuybackPerBar === '' ? null : values.manualBuybackDate,
+    })
+  }
 
   return <form className="finance-form gold-form" onSubmit={handleSubmit(submit)} noValidate>
     <div className="form-grid">
@@ -55,17 +69,33 @@ export default function GoldHoldingForm({ holding, accounts, onSave, onClose, bu
       </label>
       <label>Total harga beli (Rp)
         <Controller name="cost" control={control} rules={{
-          required: recordsPayment ? 'Isi total harga beli.' : false,
-          validate: (value) => validAmount(value, recordsPayment ? 1 : 0)
+          required: recordsPayment && !autoPrice ? 'Isi total harga beli.' : false,
+          validate: (value) => autoPrice || validAmount(value, recordsPayment ? 1 : 0)
             || (recordsPayment ? 'Isi total harga beli antara Rp1 dan Rp1 triliun.' : 'Total harga beli maksimal Rp1 triliun.'),
-        }} render={({ field }) => <AmountInput {...field} placeholder={recordsPayment ? '0' : 'Opsional'} aria-invalid={!!errors.cost}/>}/>
-        <small className={errors.cost ? 'field-error' : 'gold-field-note'}>{errors.cost?.message || 'Jumlah yang kamu bayar untuk semua keping ini.'}</small>
+        }} render={({ field }) => <AmountInput {...field} value={autoPrice ? String(reference?.total ?? '') : field.value}
+          readOnly={autoPrice} placeholder={recordsPayment ? '0' : 'Opsional'} aria-invalid={!!errors.cost}/>}/>
+        <small className={errors.cost ? 'field-error' : 'gold-field-note'}>{errors.cost?.message || (autoPrice ? 'Harga acuan UBS untuk semua keping.' : 'Jumlah yang kamu bayar untuk semua keping ini.')}</small>
       </label>
       <label>Tanggal beli
         <input type="date" max={today} aria-invalid={!!errors.purchaseDate}
           {...register('purchaseDate', { validate: (value) => (!recordsPayment && value === '') || validDate(value) })}/>
         {errors.purchaseDate && <small className="field-error">{errors.purchaseDate.message}</small>}
       </label>
+    </div>
+    <div className="gold-auto-price">
+      <button className="gold-price-switch" type="button" role="switch" aria-checked={autoPrice}
+        aria-describedby="gold-auto-price-note" disabled={busy} onClick={() => {
+          clearErrors('cost')
+          setAutoPrice(!autoPrice)
+        }}>
+        <span aria-hidden="true"/>Isi otomatis dari harga UBS
+      </button>
+      <p className="gold-field-note" id="gold-auto-price-note" role="status">
+        {!autoPrice ? 'Gunakan harga acuan sesuai tanggal beli dan berat per keping.' : reference
+          ? <>{formatCurrency(reference.unitPrice)} per keping pada {formatDateKey(purchaseDate)}{' · '}
+            {reference.source === 'archive' ? <a href={UBS_ARCHIVE_PAGE} target="_blank" rel="noreferrer">Arsip UBS Lifestyle via Momen Emas</a> : 'UBS via Zapi'}</>
+          : pricesLoading ? 'Memuat harga UBS...' : 'Harga acuan belum tersedia untuk tanggal dan berat ini. Matikan isian otomatis untuk memasukkan harga sendiri.'}
+      </p>
     </div>
     {recordsPayment && <div className="gold-payment-fields">
       <label>Akun pembayaran
@@ -94,12 +124,12 @@ export default function GoldHoldingForm({ holding, accounts, onSave, onClose, bu
           {errors.manualBuybackDate && <small className="field-error">{errors.manualBuybackDate.message}</small>}
         </label>}
       </div>
-      <p className="gold-field-note">Isi harga UBS khusus keping ini pada tanggal yang kamu pilih. <a href="https://ubslifestyle.com/harga-buyback-hari-ini/" target="_blank" rel="noreferrer">Lihat harga UBS Lifestyle</a></p>
+      <p className="gold-field-note">Estimasi nilai jual mengikuti buyback UBS terbaru. Isi harga manual jika kamu memiliki acuan khusus untuk keping ini. <a href="https://ubslifestyle.com/harga-buyback-hari-ini/" target="_blank" rel="noreferrer">Lihat harga UBS Lifestyle</a></p>
     </div>
     {error && <p className="form-feedback error" role="alert">{error}</p>}
     <div className="form-actions">
       <button type="button" className="secondary-btn" disabled={busy} onClick={onClose}>Batal</button>
-      <button type="submit" className="primary-btn" disabled={busy || (recordsPayment && paymentAccounts.length === 0)}>{busy ? 'Menyimpan...' : recordsPayment ? 'Simpan pembelian' : 'Simpan emas'}</button>
+      <button type="submit" className="primary-btn" disabled={busy || (autoPrice && !reference) || (recordsPayment && paymentAccounts.length === 0)}>{busy ? 'Menyimpan...' : recordsPayment ? 'Simpan pembelian' : 'Simpan emas'}</button>
     </div>
   </form>
 }
