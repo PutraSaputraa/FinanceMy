@@ -111,7 +111,7 @@ export default function GoldInvestmentPage() {
             <div className="gold-holding-value">
               <small>Estimasi nilai jual</small>
               <strong>{item.estimate != null ? amount(item.estimate) : missingValue}</strong>
-              {item.priceDate && <small>{item.usesManualPrice ? 'Harga UBS per keping' : 'Acuan UBS 1 g'} · {formatDateKey(item.priceDate)}</small>}
+              {item.priceDate && <small>{item.usesManualPrice || item.usesDenominationPrice ? 'Harga UBS per keping' : 'Acuan UBS 1 g'} · {formatDateKey(item.priceDate)}</small>}
             </div>
             <div className="gold-holding-actions">
               <button className="icon-btn" onClick={() => openDialog('edit', item)} aria-label={`Edit ${label}`}><Pencil size={16}/></button>

@@ -72,7 +72,9 @@ Buka **Investasi → Emas UBS** untuk mencatat jumlah keping, berat, dan modal p
 
 Dashboard menampilkan harga UBS 1 gram dan estimasi riwayat nilai keping yang tercatat saat ini sesuai tanggal belinya. Riwayat memakai harga dengan tanggal yang tersedia dari catatan pribadi. Data ilustrasi disediakan di mode demo.
 
-Deploy `firestore.rules` bersama aplikasi. Opsional, aktifkan Netlify Function `gold-buyback` dengan `UBS_ZAPI_API_KEY` di environment server jika sudah memiliki akses dan izin memakai data UBS melalui [Zapi](https://zapi.ink/api/finance/ubs). Harga 1 gram dari feed disimpan per tanggal saat fitur dibuka sehingga grafik dapat bertambah dari waktu ke waktu. Catatan manual di tanggal yang sama punya prioritas.
+Deploy `firestore.rules` bersama aplikasi. Untuk mengaktifkan harga otomatis, simpan kunci dari [Zapi](https://zapi.ink/api/finance/ubs) sebagai `UBS_ZAPI_API_KEY` di environment Netlify untuk produksi dan Functions jika pilihan scope tersedia. Simpan kunci melalui pengaturan Netlify. Aktifkan feed jika aksesnya mengizinkan penggunaan data UBS di aplikasi.
+
+Setelah deploy, Netlify Function `gold-buyback-sync` mengambil tabel UBS pukul 17.00 WIB dan menyimpannya di Firestore melalui Firebase Admin. Fungsi ini membatasi panggilan Zapi menjadi satu kali per tanggal WIB. Tombol **Run now** di Netlify bisa menjalankan sinkronisasi pertama lebih awal. Dashboard membaca hasil yang tersimpan dan memakai buyback per keping sesuai gramasi. Catatan harga manual di tanggal yang sama punya prioritas.
 
 ## Riwayat transaksi dan laporan
 

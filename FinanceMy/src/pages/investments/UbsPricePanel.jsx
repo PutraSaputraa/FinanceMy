@@ -43,13 +43,13 @@ function UbsPriceForm({ price, today, onSave, onClose, busy }) {
 }
 
 export default function UbsPricePanel({ investment, amount }) {
-  const { goldPrices, goldPricesLoading, goldPricesError, saveGoldPrice, removeGoldPrice } = useFinance()
-  const { quote, date, priceLoading, priceFeedConfigured, priceFeedError, refresh } = investment
+  const { goldPricesLoading, goldPricesError, saveGoldPrice, removeGoldPrice } = useFinance()
+  const { quote, prices, date, priceLoading, priceFeedConfigured, priceFeedError, refresh } = investment
   const [dialog, setDialog] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const canManage = !goldPricesLoading && !goldPricesError
-  const records = [...goldPrices].sort((left, right) => right.date.localeCompare(left.date))
+  const records = [...prices].reverse()
 
   const openDialog = (price = null, deleting = false) => {
     setDialog({ price, deleting })
@@ -83,11 +83,12 @@ export default function UbsPricePanel({ investment, amount }) {
         <span>{quote ? `${formatDateKey(quote.date)} · ${sourceLabel[quote.source]}` : priceLoading ? 'Memuat harga...' : 'Harga belum tercatat'}</span>
       </div>
       <div className="gold-price-actions">
-        {(priceFeedConfigured || priceFeedError) && <button className="secondary-btn gold-refresh" onClick={refresh} disabled={priceLoading} aria-label="Perbarui harga UBS"><RefreshCw size={16}/></button>}
+        {(priceFeedConfigured || priceFeedError) && <button className="secondary-btn gold-refresh" onClick={refresh} disabled={priceLoading} aria-label="Muat ulang harga UBS tersimpan"><RefreshCw size={16}/></button>}
         <button className="secondary-btn" onClick={() => openDialog()} disabled={!canManage}><Plus size={16}/>Catat harga</button>
       </div>
     </div>
-    {priceFeedError && <p className="gold-field-note" role="status">Sambungan harga UBS sedang tidak tersedia.</p>}
+    {priceFeedError && <p className="gold-field-note" role="status">Pembaruan harga UBS belum berhasil.</p>}
+    {priceFeedConfigured && !quote && !priceLoading && !priceFeedError && <p className="gold-field-note" role="status">Menunggu sinkronisasi otomatis pertama.</p>}
     {goldPricesError && <p className="gold-field-note" role="alert">Riwayat harga gagal dimuat. Muat ulang halaman untuk mencoba lagi.</p>}
     {records.length > 0 && <details className="gold-price-history">
       <summary>Harga tersimpan ({records.length})</summary>

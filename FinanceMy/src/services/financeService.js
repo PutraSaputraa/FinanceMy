@@ -153,15 +153,6 @@ export function deleteManualGoldPrice(userId, date) {
   return deleteDoc(doc(db, 'users', userId, 'goldPrices', date))
 }
 
-export function rememberGoldPrice(userId, { date, buybackPerGram, observedAt }) {
-  const ref = doc(db, 'users', userId, 'goldPrices', date)
-  return runTransaction(db, async (transaction) => {
-    const saved = (await transaction.get(ref)).data()
-    if (saved?.source === 'manual' || saved?.observedAt >= observedAt) return
-    transaction.set(ref, { date, buybackPerGram, source: 'feed', observedAt, updatedAt: serverTimestamp() })
-  })
-}
-
 export async function updateGoal(userId, goalId, values) {
   return updateDoc(doc(db, 'users', userId, 'goals', goalId), {
     ...values,

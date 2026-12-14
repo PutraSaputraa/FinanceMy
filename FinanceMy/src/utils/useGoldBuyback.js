@@ -3,7 +3,7 @@ import { isGoldBuybackQuote } from './goldPortfolio'
 
 export function useGoldBuyback(enabled = true) {
   const [request, setRequest] = useState(0)
-  const [result, setResult] = useState({ request: -1, quote: null, configured: false, error: false })
+  const [result, setResult] = useState({ request: -1, quotes: [], configured: false, error: false })
 
   useEffect(() => {
     if (!enabled) return undefined
@@ -15,13 +15,11 @@ export function useGoldBuyback(enabled = true) {
           cache: request ? 'no-cache' : 'default',
           signal: controller.signal,
         })
-        const { configured, quote } = await response.json()
+        const { configured, quote, quotes, syncStatus } = await response.json()
         if (controller.signal.aborted) return
-        if (configured === false && response.ok) {
-          setResult({ request, quote: null, configured: false, error: false })
-        } else if (response.ok && isGoldBuybackQuote(quote) && quote.source === 'feed' &&
-            typeof quote.observedAt === 'string' && Number.isFinite(Date.parse(quote.observedAt))) {
-          setResult({ request, quote, configured: true, error: false })
+        if (response.ok && typeof configured === 'boolean') {
+          const prices = configured ? (Array.isArray(quotes) ? quotes : [quote]).filter(isGoldBuybackQuote) : []
+          setResult({ request, quotes: prices, configured, error: syncStatus === 'failed' })
         } else {
           setResult((previous) => ({ ...previous, request, configured: configured === true, error: true }))
         }
@@ -35,7 +33,7 @@ export function useGoldBuyback(enabled = true) {
   }, [enabled, request])
 
   return {
-    quote: result.quote,
+    quotes: result.quotes,
     configured: result.configured,
     loading: enabled && result.request !== request,
     error: result.error && result.request === request,

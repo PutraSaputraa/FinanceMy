@@ -34,18 +34,22 @@ export function formatGoldWeight(milligrams) {
   return `${gramFormatter.format(milligrams / 1000)} g`
 }
 
-export function isGoldBuybackQuote(quote) {
-  return isGoldDateKey(quote?.date) && Number.isSafeInteger(quote.buybackPerGram) &&
-    quote.buybackPerGram > 0 && quote.buybackPerGram <= MAX_GOLD_AMOUNT
+export function isGoldPrice(value) {
+  return Number.isSafeInteger(value) && value > 0 && value <= MAX_GOLD_AMOUNT
 }
 
-export function mergeGoldPrices(savedPrices, liveQuote, today) {
+export function isGoldBuybackQuote(quote) {
+  return isGoldDateKey(quote?.date) && isGoldPrice(quote.buybackPerGram)
+}
+
+export function mergeGoldPrices(savedPrices, feedQuotes, today) {
   const prices = new Map(savedPrices.filter((price) => isGoldBuybackQuote(price) && price.date <= today)
     .map((price) => [price.date, price]))
-  if (isGoldBuybackQuote(liveQuote) && liveQuote.date <= today) {
-    const saved = prices.get(liveQuote.date)
-    if (saved?.source !== 'manual' && (!saved || saved.observedAt < liveQuote.observedAt)) {
-      prices.set(liveQuote.date, liveQuote)
+  for (const quote of feedQuotes) {
+    if (!isGoldBuybackQuote(quote) || quote.date > today) continue
+    const saved = prices.get(quote.date)
+    if (!saved || (saved.source !== 'manual' && saved.observedAt <= quote.observedAt)) {
+      prices.set(quote.date, quote)
     }
   }
   return [...prices.values()].sort((left, right) => left.date.localeCompare(right.date))
@@ -56,16 +60,20 @@ export function goldPortfolio(holdings, quote, asOf = goldDateKey()) {
     const totalWeightMg = holding.weightMg * holding.quantity
     const usesManualPrice = holding.manualBuybackPerBar != null && isGoldDateKey(holding.manualBuybackDate) &&
       holding.manualBuybackDate <= asOf && (!quote || holding.manualBuybackDate >= quote.date)
+    const pricePerBar = quote?.buybackByWeightMg?.[holding.weightMg]
+    const usesDenominationPrice = !usesManualPrice && isGoldPrice(pricePerBar)
     let estimate = null
     let priceDate = null
     if (usesManualPrice) {
       estimate = holding.manualBuybackPerBar * holding.quantity
       priceDate = holding.manualBuybackDate
     } else if (quote) {
-      estimate = Math.round(totalWeightMg / 1000 * quote.buybackPerGram)
+      estimate = usesDenominationPrice
+        ? pricePerBar * holding.quantity
+        : Math.round(totalWeightMg / 1000 * quote.buybackPerGram)
       priceDate = quote.date
     }
-    return { ...holding, totalWeightMg, estimate, priceDate, usesManualPrice }
+    return { ...holding, totalWeightMg, estimate, priceDate, usesManualPrice, usesDenominationPrice }
   })
   const totalWeightMg = items.reduce((sum, item) => sum + item.totalWeightMg, 0)
   const totalCost = items.every((item) => item.cost != null)
